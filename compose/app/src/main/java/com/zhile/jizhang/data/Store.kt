@@ -1,0 +1,556 @@
+package com.zhile.jizhang.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.math.max
+
+/** 账本完整数据（v2 schema） */
+data class V2Data(
+    val defaultCommissionRate: Double = DEFAULT_COMMISSION_RATE,
+    val projects: List<Project> = emptyList(),
+    val orders: List<Order> = emptyList(),
+    val costs: List<CostRecord> = emptyList(),
+    val payments: List<PaymentRecord> = emptyList(),
+    val commissions: List<CommissionPayment> = emptyList(),
+    val entries: List<Entry> = emptyList(),
+)
+
+/** 导入预览计划（已将项目 id 映射到现有或将新建的项目） */
+data class ImportPlan(
+    val addProjects: List<Project> = emptyList(),
+    val addOrders: List<Order> = emptyList(),
+    val addCosts: List<CostRecord> = emptyList(),
+    val addPayments: List<PaymentRecord> = emptyList(),
+    val addCommissions: List<CommissionPayment> = emptyList(),
+    val addEntries: List<Entry> = emptyList(),
+    val skippedOrders: Int = 0,
+    val skippedOther: Int = 0,
+) {
+    val isEmpty: Boolean
+        get() = addProjects.isEmpty() && addOrders.isEmpty() && addCosts.isEmpty() &&
+            addPayments.isEmpty() && addCommissions.isEmpty() && addEntries.isEmpty()
+}
+
+/**
+ * 全局账本数据仓库。
+ * 金额一律使用 Long 分存储；旧版（ledger_v1）在首次启动时自动迁移到 ledger_v2，旧数据原样保留。
+ */
+object LedgerStore {
+    private const val PREFS = "zhile_projects"
+    private const val KEY_V2 = "ledger_v2"
+    private const val LEGACY_KEY = "ledger_v1"
+    private var prefs: SharedPreferences? = null
+
+    var projects by mutableStateOf<List<Project>>(emptyList()); private set
+    var orders by mutableStateOf<List<Order>>(emptyList()); private set
+    var costs by mutableStateOf<List<CostRecord>>(emptyList()); private set
+    var payments by mutableStateOf<List<PaymentRecord>>(emptyList()); private set
+    var commissions by mutableStateOf<List<CommissionPayment>>(emptyList()); private set
+    var entries by mutableStateOf<List<Entry>>(emptyList()); private set
+    var defaultCommissionRate by mutableStateOf(DEFAULT_COMMISSION_RATE); private set
+
+    fun init(context: Context) {
+        if (prefs != null) return
+        val sp = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        prefs = sp
+        val v2 = sp.getString(KEY_V2, null)
+        if (v2 != null) {
+            try {
+                applyData(readV2(JSONObject(v2)))
+                return
+            } catch (_: Exception) {
+                // 读取 v2 失败时尝试旧版迁移
+            }
+        }
+        val legacy = sp.getString(LEGACY_KEY, null)
+        if (legacy != null) {
+            try {
+                applyData(convertLegacy(JSONObject(legacy)))
+                persist()
+                return
+            } catch (_: Exception) {
+                // 旧数据读取失败则从空账本开始（旧 key 原样保留）
+            }
+        }
+    }
+
+    private fun applyData(d: V2Data) {
+        projects = d.projects
+        orders = d.orders
+        costs = d.costs
+        payments = d.payments
+        commissions = d.commissions
+        entries = d.entries
+        defaultCommissionRate = d.defaultCommissionRate.coerceIn(0.0, 100.0)
+    }
+
+    private fun persist() {
+        val sp = prefs ?: return
+        sp.edit().putString(KEY_V2, rootJson(includeDeleted = true).toString()).apply()
+    }
+
+    private fun rootJson(includeDeleted: Boolean): JSONObject {
+        fun <T> arr(list: List<T>, deleted: (T) -> String, toJson: (T) -> JSONObject): JSONArray {
+            val a = JSONArray()
+            list.forEach { if (includeDeleted || deleted(it).isBlank()) a.put(toJson(it)) }
+            return a
+        }
+        val root = JSONObject()
+        root.put("app", "zhile")
+        root.put("schema", 2)
+        root.put("defaultCommissionRate", defaultCommissionRate)
+        root.put("projects", arr(projects, { it.deletedAt }) { it.toJson() })
+        root.put("orders", arr(orders, { it.deletedAt }) { it.toJson() })
+        root.put("costs", arr(costs, { it.deletedAt }) { it.toJson() })
+        root.put("payments", arr(payments, { it.deletedAt }) { it.toJson() })
+        root.put("commissions", arr(commissions, { it.deletedAt }) { it.toJson() })
+        root.put("entries", arr(entries, { "" }) { it.toJson() })
+        return root
+    }
+
+    /** 导出账本 JSON 文本（不含已软删除记录） */
+    fun exportJson(): String = rootJson(includeDeleted = false).toString(2)
+
+    private fun objList(root: JSONObject, key: String): List<JSONObject> {
+        val a = root.optJSONArray(key) ?: return emptyList()
+        val out = ArrayList<JSONObject>(a.length())
+        for (i in 0 until a.length()) a.optJSONObject(i)?.let { out.add(it) }
+        return out
+    }
+
+    /** 读取 v2 schema 数据 */
+    fun readV2(root: JSONObject): V2Data = V2Data(
+        defaultCommissionRate = root.dbl("defaultCommissionRate", DEFAULT_COMMISSION_RATE).coerceIn(0.0, 100.0),
+        projects = objList(root, "projects").map { Project.fromJson(it) },
+        orders = objList(root, "orders").map { Order.fromJson(it) },
+        costs = objList(root, "costs").map { CostRecord.fromJson(it) },
+        payments = objList(root, "payments").map { PaymentRecord.fromJson(it) },
+        commissions = objList(root, "commissions").map { CommissionPayment.fromJson(it) },
+        entries = objList(root, "entries").map { Entry.fromJson(it) },
+    )
+
+    /**
+     * 旧版（v1，元为单位的 price/cost）转 v2 数据：
+     * 每笔旧订单补一条已支付「成本」记录、一条直接收款记录（已收货时）与佣金支付记录（已付佣金时），
+     * 使新模型下已收货订单的利润与原版一致；历史手工流水原样保留。
+     */
+    fun convertLegacy(root: JSONObject): V2Data {
+        val outProjects = ArrayList<Project>()
+        val projectIds = HashSet<String>()
+        for (o in objList(root, "projects")) {
+            val id = o.str("id").ifBlank { newId() }
+            if (!projectIds.add(id)) continue
+            val start = normDateOr(o.str("start"), "")
+            val rate = o.dbl("commissionRate", DEFAULT_COMMISSION_RATE)
+                .let { if (it <= 0.0) DEFAULT_COMMISSION_RATE else it.coerceAtMost(100.0) }
+            outProjects.add(
+                Project(
+                    id = id,
+                    name = o.str("name").ifBlank { "未命名项目" },
+                    description = o.str("note"),
+                    createdAt = start.ifBlank { today() },
+                    commissionRate = rate,
+                )
+            )
+        }
+        val outOrders = ArrayList<Order>()
+        val outCosts = ArrayList<CostRecord>()
+        val outPayments = ArrayList<PaymentRecord>()
+        val outCommissions = ArrayList<CommissionPayment>()
+        val orderIds = HashSet<String>()
+
+        for (o in objList(root, "orders")) {
+            var id = o.str("id").ifBlank { newId() }
+            if (!orderIds.add(id)) {
+                id = newId()
+                orderIds.add(id)
+            }
+            var pid = o.str("projectId")
+            if (pid.isBlank()) pid = newId()
+            if (pid !in projectIds) {
+                projectIds.add(pid)
+                outProjects.add(
+                    Project(
+                        id = pid,
+                        name = "未归类项目",
+                        createdAt = today(),
+                        commissionRate = DEFAULT_COMMISSION_RATE,
+                    )
+                )
+            }
+            val date = normDateOr(o.str("date"), today())
+            val price = yuanToCents(o.dbl("price", 0.0))
+            val cost = yuanToCents(o.dbl("cost", 0.0))
+            val rate = o.dbl("commissionRate", DEFAULT_COMMISSION_RATE)
+                .let { if (it <= 0.0) DEFAULT_COMMISSION_RATE else it.coerceAtMost(100.0) }
+            val received = o.bl("received")
+            val receivedDate = normDateOr(o.str("receivedDate"), date)
+            val paid = o.bl("paid")
+            val paidDate = normDateOr(o.str("paidDate"), receivedDate)
+
+            outOrders.add(
+                Order(
+                    id = id,
+                    projectId = pid,
+                    name = o.str("title").ifBlank { o.str("name").ifBlank { "订单" } },
+                    createdAt = date,
+                    contractCents = price,
+                    expectedCostCents = cost,
+                    costBaseCents = cost,
+                    commissionRate = rate,
+                    commissionMode = CommissionMode.RATE,
+                    bizStatus = if (received) Biz.COMPLETED else Biz.ORDERED,
+                    note = o.str("note"),
+                    updatedAt = if (received) receivedDate else date,
+                )
+            )
+            if (cost != 0L) {
+                outCosts.add(
+                    CostRecord(
+                        id = newId(), orderId = id, name = "成本", amountCents = cost,
+                        payDate = date, paid = true, note = "旧版数据迁移", createdAt = date,
+                    )
+                )
+            }
+            if (received && price > 0L) {
+                outPayments.add(
+                    PaymentRecord(
+                        id = newId(), orderId = id, type = PaymentType.DIRECT, label = "货款",
+                        amountCents = price, received = true, date = receivedDate,
+                        receivedDate = receivedDate, note = "旧版数据迁移（确认收货）", createdAt = receivedDate,
+                    )
+                )
+            }
+            if (paid) {
+                val comm = percentOfCents(max(0L, price - cost), rate)
+                if (comm > 0L) {
+                    outCommissions.add(
+                        CommissionPayment(
+                            id = newId(), orderId = id, amountCents = comm, payDate = paidDate,
+                            note = "旧版数据迁移（已付佣金）", createdAt = paidDate,
+                        )
+                    )
+                }
+            }
+        }
+        val outEntries = objList(root, "entries").map { Entry.fromJson(it) }
+        return V2Data(
+            defaultCommissionRate = DEFAULT_COMMISSION_RATE,
+            projects = outProjects,
+            orders = outOrders,
+            costs = outCosts,
+            payments = outPayments,
+            commissions = outCommissions,
+            entries = outEntries,
+        )
+    }
+
+    /** 解析导入文本（兼容 v2 schema 与旧版 v1 导出），生成合并计划 */
+    fun parseImport(text: String): ImportPlan {
+        val root = JSONObject(text.trim())
+        val data = if (root.has("schema") && root.optInt("schema", 0) >= 2) readV2(root) else convertLegacy(root)
+        return planMerge(data)
+    }
+
+    private fun planMerge(d: V2Data): ImportPlan {
+        val activeExistingProjects = projects.filter { it.deletedAt.isBlank() }
+        val projectIdMap = HashMap<String, String>()
+        val usedProjectIds = projects.map { it.id }.toMutableSet()
+        val addProjects = ArrayList<Project>()
+
+        for (p in d.projects) {
+            if (p.deletedAt.isNotBlank()) continue
+            if (p.archived) continue
+            val byId = activeExistingProjects.firstOrNull { it.id == p.id }
+            val byName = if (p.name.isNotBlank()) activeExistingProjects.firstOrNull { it.name.trim() == p.name.trim() } else null
+            val hit = byId ?: byName
+            if (hit != null) {
+                projectIdMap[p.id] = hit.id
+            } else {
+                val targetId = if (p.id.isBlank() || p.id in usedProjectIds) newId() else p.id
+                val np = p.copy(id = targetId, deletedAt = "", archived = false)
+                usedProjectIds.add(targetId)
+                addProjects.add(np)
+                projectIdMap[p.id] = targetId
+            }
+        }
+
+        fun resolveProject(oldId: String, hintDate: String): String {
+            projectIdMap[oldId]?.let { return it }
+            val existing = activeExistingProjects.firstOrNull { it.name == "导入项目" }
+                ?: addProjects.firstOrNull { it.name == "导入项目" }
+            if (existing != null) {
+                projectIdMap[oldId] = existing.id
+                return existing.id
+            }
+            val id = if (oldId.isNotBlank() && oldId !in usedProjectIds) oldId else newId()
+            usedProjectIds.add(id)
+            addProjects.add(
+                Project(id = id, name = "导入项目", createdAt = hintDate.ifBlank { today() }, commissionRate = defaultCommissionRate)
+            )
+            projectIdMap[oldId] = id
+            return id
+        }
+
+        val existingOrderIds = orders.map { it.id }.toMutableSet()
+        val addOrders = ArrayList<Order>()
+        var skippedOrders = 0
+        for (o in d.orders) {
+            if (o.deletedAt.isNotBlank() || o.archived) continue
+            if (o.id in existingOrderIds) {
+                skippedOrders++
+                continue
+            }
+            val pid = resolveProject(o.projectId, o.createdAt)
+            val no = o.copy(projectId = pid, deletedAt = "", archived = false)
+            addOrders.add(no)
+            existingOrderIds.add(no.id)
+        }
+
+        var skippedOther = 0
+        val costIds = costs.map { it.id }.toMutableSet()
+        val addCosts = ArrayList<CostRecord>()
+        for (c in d.costs) {
+            if (c.deletedAt.isNotBlank()) continue
+            if (c.id in costIds || c.orderId !in existingOrderIds) {
+                skippedOther++
+                continue
+            }
+            addCosts.add(c.copy(deletedAt = ""))
+            costIds.add(c.id)
+        }
+
+        val paymentIds = payments.map { it.id }.toMutableSet()
+        val addPayments = ArrayList<PaymentRecord>()
+        for (p in d.payments) {
+            if (p.deletedAt.isNotBlank()) continue
+            if (p.id in paymentIds || p.orderId !in existingOrderIds) {
+                skippedOther++
+                continue
+            }
+            addPayments.add(p.copy(deletedAt = ""))
+            paymentIds.add(p.id)
+        }
+
+        val commissionIds = commissions.map { it.id }.toMutableSet()
+        val addCommissions = ArrayList<CommissionPayment>()
+        for (c in d.commissions) {
+            if (c.deletedAt.isNotBlank()) continue
+            if (c.id in commissionIds || c.orderId !in existingOrderIds) {
+                skippedOther++
+                continue
+            }
+            addCommissions.add(c.copy(deletedAt = ""))
+            commissionIds.add(c.id)
+        }
+
+        val entryIds = entries.map { it.id }.toMutableSet()
+        val addEntries = ArrayList<Entry>()
+        for (e in d.entries) {
+            if (e.id in entryIds) {
+                skippedOther++
+                continue
+            }
+            val pid = resolveProject(e.projectId, e.date)
+            addEntries.add(e.copy(projectId = pid))
+            entryIds.add(e.id)
+        }
+
+        return ImportPlan(
+            addProjects = addProjects,
+            addOrders = addOrders,
+            addCosts = addCosts,
+            addPayments = addPayments,
+            addCommissions = addCommissions,
+            addEntries = addEntries,
+            skippedOrders = skippedOrders,
+            skippedOther = skippedOther,
+        )
+    }
+
+    /** 应用导入计划（仅追加，不覆盖现有数据） */
+    fun applyImport(plan: ImportPlan) {
+        if (plan.addProjects.isNotEmpty()) projects = projects + plan.addProjects
+        if (plan.addOrders.isNotEmpty()) orders = orders + plan.addOrders
+        if (plan.addCosts.isNotEmpty()) costs = costs + plan.addCosts
+        if (plan.addPayments.isNotEmpty()) payments = payments + plan.addPayments
+        if (plan.addCommissions.isNotEmpty()) commissions = commissions + plan.addCommissions
+        if (plan.addEntries.isNotEmpty()) entries = entries + plan.addEntries
+        persist()
+    }
+
+    // ---------- 查询 ----------
+
+    fun activeProjects(): List<Project> = projects.filter { it.deletedAt.isBlank() }
+
+    fun activeOrders(): List<Order> = orders.filter { it.deletedAt.isBlank() }
+
+    fun projectById(id: String): Project? = projects.firstOrNull { it.id == id && it.deletedAt.isBlank() }
+
+    fun orderById(id: String): Order? = orders.firstOrNull { it.id == id && it.deletedAt.isBlank() }
+
+    fun ordersOf(projectId: String): List<Order> =
+        orders.filter { it.projectId == projectId && it.deletedAt.isBlank() }
+
+    fun costsOf(orderId: String): List<CostRecord> =
+        costs.filter { it.orderId == orderId && it.deletedAt.isBlank() }
+
+    fun paymentsOf(orderId: String): List<PaymentRecord> =
+        payments.filter { it.orderId == orderId && it.deletedAt.isBlank() }
+
+    fun commissionsOf(orderId: String): List<CommissionPayment> =
+        commissions.filter { it.orderId == orderId && it.deletedAt.isBlank() }
+
+    fun entriesOf(projectId: String): List<Entry> = entries.filter { it.projectId == projectId }
+
+    // ---------- 项目 ----------
+
+    fun addProject(p: Project) {
+        projects = projects + p
+        persist()
+    }
+
+    fun updateProject(p: Project) {
+        projects = projects.map { if (it.id == p.id) p else it }
+        persist()
+    }
+
+    /** 软删除项目：项目与其订单标记 deletedAt（数据保留，可导出排查，不再参与统计） */
+    fun softDeleteProject(id: String) {
+        val t = nowStamp()
+        projects = projects.map { if (it.id == id) it.copy(deletedAt = t) else it }
+        orders = orders.map {
+            if (it.projectId == id && it.deletedAt.isBlank()) it.copy(deletedAt = t, updatedAt = t) else it
+        }
+        persist()
+    }
+
+    /** 在可见（未删除）项目列表中移动项目顺序 */
+    fun moveProjectVisible(from: Int, to: Int) {
+        val visible = projects.filter { it.deletedAt.isBlank() }.toMutableList()
+        if (from !in visible.indices || to !in visible.indices || from == to) return
+        val moved = visible.removeAt(from)
+        visible.add(to, moved)
+        val rest = projects.filter { it.deletedAt.isNotBlank() }
+        projects = visible + rest
+        persist()
+    }
+
+    // ---------- 订单 ----------
+
+    fun addOrder(o: Order) {
+        orders = orders + o.copy(updatedAt = o.updatedAt.ifBlank { nowStamp() })
+        persist()
+    }
+
+    fun updateOrder(o: Order) {
+        val t = nowStamp()
+        orders = orders.map { if (it.id == o.id) o.copy(updatedAt = t) else it }
+        persist()
+    }
+
+    fun softDeleteOrder(id: String) {
+        val t = nowStamp()
+        orders = orders.map { if (it.id == id) it.copy(deletedAt = t, updatedAt = t) else it }
+        persist()
+    }
+
+    /** 在项目内可见订单列表中移动订单顺序（仅改变显示的排列，不改变财务数据） */
+    fun moveOrderWithinProject(projectId: String, from: Int, to: Int) {
+        val visible = orders.filter { it.projectId == projectId && it.deletedAt.isBlank() }.toMutableList()
+        if (from !in visible.indices || to !in visible.indices || from == to) return
+        val moved = visible.removeAt(from)
+        visible.add(to, moved)
+        val slots = orders.indices.filter { orders[it].projectId == projectId && orders[it].deletedAt.isBlank() }
+        val result = orders.toMutableList()
+        slots.forEachIndexed { i, slot -> result[slot] = visible[i] }
+        orders = result
+        persist()
+    }
+
+    // ---------- 成本记录 ----------
+
+    fun addCost(c: CostRecord) {
+        costs = costs + c.copy(createdAt = c.createdAt.ifBlank { nowStamp() })
+        persist()
+    }
+
+    fun updateCost(c: CostRecord) {
+        costs = costs.map { if (it.id == c.id) c else it }
+        persist()
+    }
+
+    fun softDeleteCost(id: String) {
+        val t = nowStamp()
+        costs = costs.map { if (it.id == id) it.copy(deletedAt = t) else it }
+        persist()
+    }
+
+    // ---------- 回款记录 ----------
+
+    fun addPayment(p: PaymentRecord) {
+        payments = payments + p.copy(createdAt = p.createdAt.ifBlank { nowStamp() })
+        persist()
+    }
+
+    fun updatePayment(p: PaymentRecord) {
+        payments = payments.map { if (it.id == p.id) p else it }
+        persist()
+    }
+
+    fun softDeletePayment(id: String) {
+        val t = nowStamp()
+        payments = payments.map { if (it.id == id) it.copy(deletedAt = t) else it }
+        persist()
+    }
+
+    // ---------- 佣金支付记录 ----------
+
+    fun addCommission(c: CommissionPayment) {
+        commissions = commissions + c.copy(createdAt = c.createdAt.ifBlank { nowStamp() })
+        persist()
+    }
+
+    fun softDeleteCommission(id: String) {
+        val t = nowStamp()
+        commissions = commissions.map { if (it.id == id) it.copy(deletedAt = t) else it }
+        persist()
+    }
+
+    // ---------- 历史手工流水（旧数据保留） ----------
+
+    fun addEntry(e: Entry) {
+        entries = entries + e
+        persist()
+    }
+
+    fun removeEntry(id: String) {
+        entries = entries.filter { it.id != id }
+        persist()
+    }
+
+    // ---------- 设置 / 清空 ----------
+
+    fun updateDefaultCommissionRate(rate: Double) {
+        defaultCommissionRate = rate.coerceIn(0.0, 100.0)
+        persist()
+    }
+
+    fun clearAll() {
+        projects = emptyList()
+        orders = emptyList()
+        costs = emptyList()
+        payments = emptyList()
+        commissions = emptyList()
+        entries = emptyList()
+        persist()
+    }
+
+    /** 新建订单时使用的订单号，保证不与历史编号重复 */
+    fun nextOrderId(): String = newOrderId(orders.map { it.id })
+}
