@@ -33,6 +33,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.ManageAccounts
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.WorkOutline
@@ -55,6 +56,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
@@ -84,46 +86,167 @@ import com.zhile.jizhang.data.dateToMillis
 import com.zhile.jizhang.data.millisToDate
 import com.zhile.jizhang.data.today
 
-// ---------- 主题配色：白 + 浅蓝，深蓝文字，蓝主操作，绿正向，红风险 ----------
-val Bg = Color(0xFFF3F6FB)
-val CardBg = Color(0xFFFFFFFF)
-val Primary = Color(0xFF2563EB)
-val PrimaryDark = Color(0xFF1D4ED8)
-val PrimarySoft = Color(0xFFE8F1FF)
-val TextPrimary = Color(0xFF10233F)
-val TextSecondary = Color(0xFF64748B)
-val TextTertiary = Color(0xFF94A3B8)
-val DividerLine = Color(0xFFE5EBF4)
-val SoftBg = Color(0xFFF1F5FA)
-val Green = Color(0xFF16A34A)
-val GreenSoft = Color(0xFFE8F7EE)
-val Red = Color(0xFFDC2626)
-val RedSoft = Color(0xFFFDECEC)
-val Amber = Color(0xFFD97706)
-val AmberSoft = Color(0xFFFEF3E2)
-
-private val LightColors = lightColorScheme(
-    primary = Primary,
-    onPrimary = Color.White,
-    primaryContainer = PrimarySoft,
-    onPrimaryContainer = TextPrimary,
-    secondary = Color(0xFF3B82F6),
-    onSecondary = Color.White,
-    background = Bg,
-    onBackground = TextPrimary,
-    surface = CardBg,
-    onSurface = TextPrimary,
-    surfaceVariant = SoftBg,
-    onSurfaceVariant = TextSecondary,
-    outline = DividerLine,
-    outlineVariant = DividerLine,
-    error = Red,
-    onError = Color.White,
+// ---------- 主题配色：多套浅色主题 + 深色模式，切换后全部界面即时生效 ----------
+data class ZhilePalette(
+    val key: String,
+    val name: String,
+    val isDark: Boolean,
+    val bgTop: Color,
+    val bg: Color,
+    val cardBg: Color,
+    val primary: Color,
+    val primaryDark: Color,
+    val primarySoft: Color,
+    val textPrimary: Color,
+    val textSecondary: Color,
+    val textTertiary: Color,
+    val dividerLine: Color,
+    val softBg: Color,
+    val green: Color,
+    val greenSoft: Color,
+    val red: Color,
+    val redSoft: Color,
+    val amber: Color,
+    val amberSoft: Color,
+    val onPrimary: Color = Color.White,
 )
+
+val THEMES: List<ZhilePalette> = listOf(
+    ZhilePalette(
+        key = "sky", name = "晴空蓝", isDark = false,
+        bgTop = Color(0xFFE8F1FF), bg = Color(0xFFF3F6FB), cardBg = Color(0xFFFFFFFF),
+        primary = Color(0xFF2563EB), primaryDark = Color(0xFF1D4ED8), primarySoft = Color(0xFFE8F1FF),
+        textPrimary = Color(0xFF10233F), textSecondary = Color(0xFF64748B), textTertiary = Color(0xFF94A3B8),
+        dividerLine = Color(0xFFE5EBF4), softBg = Color(0xFFF1F5FA),
+        green = Color(0xFF16A34A), greenSoft = Color(0xFFE8F7EE),
+        red = Color(0xFFDC2626), redSoft = Color(0xFFFDECEC),
+        amber = Color(0xFFD97706), amberSoft = Color(0xFFFEF3E2),
+    ),
+    ZhilePalette(
+        key = "mint", name = "薄荷绿", isDark = false,
+        bgTop = Color(0xFFE3F5EE), bg = Color(0xFFF2F8F5), cardBg = Color(0xFFFFFFFF),
+        primary = Color(0xFF0E9F6E), primaryDark = Color(0xFF0A7B54), primarySoft = Color(0xFFDFF3EA),
+        textPrimary = Color(0xFF0E2B24), textSecondary = Color(0xFF5B7A71), textTertiary = Color(0xFF93AAA3),
+        dividerLine = Color(0xFFDDEDE7), softBg = Color(0xFFEDF6F2),
+        green = Color(0xFF16A34A), greenSoft = Color(0xFFE3F5EB),
+        red = Color(0xFFDC2626), redSoft = Color(0xFFFDECEC),
+        amber = Color(0xFFD97706), amberSoft = Color(0xFFFEF3E2),
+    ),
+    ZhilePalette(
+        key = "violet", name = "暮山紫", isDark = false,
+        bgTop = Color(0xFFEDE9FB), bg = Color(0xFFF6F4FC), cardBg = Color(0xFFFFFFFF),
+        primary = Color(0xFF6D5BD0), primaryDark = Color(0xFF5644B8), primarySoft = Color(0xFFECE8FB),
+        textPrimary = Color(0xFF1F1B3A), textSecondary = Color(0xFF6A6488), textTertiary = Color(0xFF9D98B8),
+        dividerLine = Color(0xFFE8E4F3), softBg = Color(0xFFF2EFFA),
+        green = Color(0xFF16A34A), greenSoft = Color(0xFFE8F7EE),
+        red = Color(0xFFDC2626), redSoft = Color(0xFFFDECEC),
+        amber = Color(0xFFD97706), amberSoft = Color(0xFFFEF3E2),
+    ),
+    ZhilePalette(
+        key = "rose", name = "玫瑰粉", isDark = false,
+        bgTop = Color(0xFFFCE7F0), bg = Color(0xFFFBF2F6), cardBg = Color(0xFFFFFFFF),
+        primary = Color(0xFFDB2777), primaryDark = Color(0xFFBE185D), primarySoft = Color(0xFFFCE7F0),
+        textPrimary = Color(0xFF3A1024), textSecondary = Color(0xFF7C5568), textTertiary = Color(0xFFB08F9F),
+        dividerLine = Color(0xFFF0E1E8), softBg = Color(0xFFFAF0F4),
+        green = Color(0xFF16A34A), greenSoft = Color(0xFFE8F7EE),
+        red = Color(0xFFDC2626), redSoft = Color(0xFFFDECEC),
+        amber = Color(0xFFD97706), amberSoft = Color(0xFFFEF3E2),
+    ),
+    ZhilePalette(
+        key = "night", name = "深色夜", isDark = true,
+        bgTop = Color(0xFF0A1428), bg = Color(0xFF0B1220), cardBg = Color(0xFF131C2E),
+        primary = Color(0xFF4F8CFF), primaryDark = Color(0xFF2F6BFF), primarySoft = Color(0xFF1B2A4A),
+        textPrimary = Color(0xFFE8EEFB), textSecondary = Color(0xFF9DB0CF), textTertiary = Color(0xFF6F80A0),
+        dividerLine = Color(0xFF22304A), softBg = Color(0xFF182236),
+        green = Color(0xFF4ADE80), greenSoft = Color(0xFF123325),
+        red = Color(0xFFF87171), redSoft = Color(0xFF3A1D22),
+        amber = Color(0xFFFBBF24), amberSoft = Color(0xFF3A2E12),
+    ),
+)
+
+private var paletteState by mutableStateOf(THEMES[0])
+
+val BgTop: Color get() = paletteState.bgTop
+val Bg: Color get() = paletteState.bg
+val CardBg: Color get() = paletteState.cardBg
+val Primary: Color get() = paletteState.primary
+val PrimaryDark: Color get() = paletteState.primaryDark
+val PrimarySoft: Color get() = paletteState.primarySoft
+val TextPrimary: Color get() = paletteState.textPrimary
+val TextSecondary: Color get() = paletteState.textSecondary
+val TextTertiary: Color get() = paletteState.textTertiary
+val DividerLine: Color get() = paletteState.dividerLine
+val SoftBg: Color get() = paletteState.softBg
+val Green: Color get() = paletteState.green
+val GreenSoft: Color get() = paletteState.greenSoft
+val Red: Color get() = paletteState.red
+val RedSoft: Color get() = paletteState.redSoft
+val Amber: Color get() = paletteState.amber
+val AmberSoft: Color get() = paletteState.amberSoft
+val OnPrimaryColor: Color get() = paletteState.onPrimary
+
+/** 全局主题仓库：当前主题、切换与持久化 */
+object ZhileThemeStore {
+    private const val PREFS = "zhile_theme"
+    private const val KEY = "theme_key"
+
+    fun current(): ZhilePalette = paletteState
+
+    fun setTheme(context: android.content.Context, key: String) {
+        paletteState = THEMES.firstOrNull { it.key == key } ?: THEMES[0]
+        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+            .edit().putString(KEY, paletteState.key).apply()
+    }
+
+    fun init(context: android.content.Context) {
+        val saved = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+            .getString(KEY, THEMES[0].key)
+        paletteState = THEMES.firstOrNull { it.key == saved } ?: THEMES[0]
+    }
+}
 
 @Composable
 fun ZhileTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = LightColors, content = content)
+    val scheme = if (paletteState.isDark) {
+        darkColorScheme(
+            primary = Primary,
+            onPrimary = OnPrimaryColor,
+            primaryContainer = PrimarySoft,
+            onPrimaryContainer = TextPrimary,
+            secondary = Primary,
+            onSecondary = OnPrimaryColor,
+            background = Bg,
+            onBackground = TextPrimary,
+            surface = CardBg,
+            onSurface = TextPrimary,
+            surfaceVariant = SoftBg,
+            onSurfaceVariant = TextSecondary,
+            outline = DividerLine,
+            outlineVariant = DividerLine,
+            error = Red,
+            onError = OnPrimaryColor,
+        )
+    } else {
+        lightColorScheme(
+            primary = Primary,
+            onPrimary = OnPrimaryColor,
+            primaryContainer = PrimarySoft,
+            onPrimaryContainer = TextPrimary,
+            secondary = Color(0xFF3B82F6),
+            onSecondary = Color.White,
+            background = Bg,
+            onBackground = TextPrimary,
+            surface = CardBg,
+            onSurface = TextPrimary,
+            surfaceVariant = SoftBg,
+            onSurfaceVariant = TextSecondary,
+            outline = DividerLine,
+            outlineVariant = DividerLine,
+            error = Red,
+            onError = Color.White,
+        )
+    }
+    MaterialTheme(colorScheme = scheme, content = content)
 }
 
 // ---------- 基础组件 ----------
@@ -232,7 +355,7 @@ fun PrimaryButton(
         colors = ButtonDefaults.buttonColors(
             containerColor = Primary,
             contentColor = Color.White,
-            disabledContainerColor = Color(0xFFBFD3F5),
+            disabledContainerColor = Primary.copy(alpha = 0.4f),
             disabledContentColor = Color.White,
         ),
     ) {
@@ -318,7 +441,7 @@ fun ZhileField(
                 disabledBorderColor = DividerLine,
                 focusedContainerColor = CardBg,
                 unfocusedContainerColor = CardBg,
-                disabledContainerColor = Color(0xFFF7F9FC),
+                disabledContainerColor = SoftBg,
                 cursorColor = Primary,
                 focusedTextColor = TextPrimary,
                 unfocusedTextColor = TextPrimary,
@@ -341,7 +464,7 @@ fun Segmented(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(Color(0xFFEAF0F8))
+            .background(SoftBg)
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
@@ -400,6 +523,7 @@ fun FundChip(status: String) {
         FundStatus.SETTLED -> Green to GreenSoft
         FundStatus.PARTIAL -> Primary to PrimarySoft
         FundStatus.PLATFORM_PENDING -> Amber to AmberSoft
+        FundStatus.REFUNDED -> Red to RedSoft
         else -> TextSecondary to SoftBg
     }
     StatusChip(FundStatus.label(status), fg, bg)
@@ -693,16 +817,26 @@ fun ZhileBottomBar(current: Int, onSelect: (Int) -> Unit, badgeOnSettings: Boole
         Triple("首页", Icons.Outlined.Home, 0),
         Triple("项目", Icons.Outlined.WorkOutline, 1),
         Triple("订单", Icons.Outlined.ReceiptLong, 2),
-        Triple("设置", Icons.Outlined.Settings, 3),
+        Triple("账号", Icons.Outlined.ManageAccounts, 3),
+        Triple("设置", Icons.Outlined.Settings, 4),
     )
-    Surface(color = CardBg) {
-        Column(Modifier.navigationBarsPadding()) {
-            HorizontalDivider(color = DividerLine, thickness = 1.dp)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = CardBg,
+            border = BorderStroke(1.dp, DividerLine.copy(alpha = 0.7f)),
+            shadowElevation = 8.dp,
+        ) {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .height(58.dp)
-                    .padding(horizontal = 8.dp),
+                    .height(62.dp)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
             ) {
                 items.forEach { (label, icon, index) ->
                     val sel = current == index
@@ -710,7 +844,8 @@ fun ZhileBottomBar(current: Int, onSelect: (Int) -> Unit, badgeOnSettings: Boole
                         Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(if (sel) PrimarySoft else Color.Transparent)
                             .clickable { onSelect(index) },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
@@ -720,24 +855,24 @@ fun ZhileBottomBar(current: Int, onSelect: (Int) -> Unit, badgeOnSettings: Boole
                                 icon,
                                 contentDescription = label,
                                 tint = if (sel) Primary else TextTertiary,
-                                modifier = Modifier.size(23.dp),
+                                modifier = Modifier.size(22.dp),
                             )
-                            if (index == 3 && badgeOnSettings && !sel) {
+                            if (index == 4 && badgeOnSettings && !sel) {
                                 Box(
                                     Modifier
                                         .align(Alignment.TopEnd)
                                         .offset(x = 4.dp, y = (-2).dp)
                                         .size(7.dp)
                                         .clip(CircleShape)
-                                        .background(Red)
+                                        .background(Red),
                                 )
                             }
                         }
-                        Spacer(Modifier.height(3.dp))
+                        Spacer(Modifier.height(2.dp))
                         Text(
                             label,
                             color = if (sel) Primary else TextTertiary,
-                            fontSize = 11.sp,
+                            fontSize = 10.5.sp,
                             fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
                         )
                     }

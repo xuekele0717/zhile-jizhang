@@ -4,20 +4,39 @@ import org.json.JSONObject
 import java.util.UUID
 
 const val DEFAULT_COMMISSION_RATE = 40.0
+const val DEFAULT_REPOST_PRICE_CENTS = 400L
 
 /** 生成新的记录 id */
 fun newId(): String = UUID.randomUUID().toString()
 
-/** 生成订单编号：ZL + 日期 + 4 位随机数（避免与已有编号重复） */
-fun newOrderId(existing: Collection<String>): String {
-    val day = today().replace("-", "")
-    var guard = 0
-    while (guard++ < 500) {
-        val id = "ZL$day-" + (1000 + kotlin.random.Random.nextInt(9000))
-        if (existing.none { it == id }) return id
+/** 单号内置专业类别 */
+val ORDER_CATEGORIES = listOf("机械设计", "土木工程", "数媒")
+
+/**
+ * 生成订单编号（默认规则）：ZLNN-P{第几单}-{yyyy.MM.dd}{类别}
+ * 例：ZLNN-P1-2026.12.24机械设计。序号取已有同规则单号的最大序号 + 1；类别可自定义（可留空）。
+ */
+fun newOrderId(existing: Collection<String>, category: String = "", date: String = today()): String {
+    val prefix = "ZLNN-P"
+    val regex = Regex("^ZLNN-P(\\d+)-")
+    var maxNo = 0
+    for (id in existing) {
+        val m = regex.find(id) ?: continue
+        val n = m.groupValues[1].toIntOrNull() ?: continue
+        if (n > maxNo) maxNo = n
     }
-    return "ZL$day-" + System.currentTimeMillis().toString().takeLast(4)
+    val d = date.trim().replace("-", ".").ifBlank { today().replace("-", ".") }
+    val cat = category.trim()
+    var serial = maxNo + 1
+    while (true) {
+        val id = "$prefix$serial-$d$cat"
+        if (existing.none { it == id }) return id
+        serial++
+    }
 }
+
+/** 从订单编号中提取 {第几单} 序号，非新规则单号返回 null */
+fun orderSerialOf(id: String): Int? = Regex("^ZLNN-P(\\d+)-").find(id)?.groupValues?.get(1)?.toIntOrNull()
 
 /** 业务状态（订单处于哪个阶段） */
 object Biz {
@@ -28,6 +47,7 @@ object Biz {
     const val COMPLETED = "completed"
     const val CANCELLED = "cancelled"
     val progress = listOf(ORDERED, MAKING, TO_DELIVER, DELIVERED, COMPLETED)
+    val all = progress + CANCELLED
 
     fun label(status: String): String = when (status) {
         MAKING -> "制作中"
@@ -45,11 +65,13 @@ object FundStatus {
     const val PARTIAL = "partial"
     const val PLATFORM_PENDING = "platform_pending"
     const val SETTLED = "settled"
+    const val REFUNDED = "refunded"
 
     fun label(status: String): String = when (status) {
         PARTIAL -> "部分到账"
         PLATFORM_PENDING -> "平台待放款"
         SETTLED -> "已结清"
+        REFUNDED -> "已退款"
         else -> "未收款"
     }
 }
@@ -81,21 +103,179 @@ object PaymentType {
     fun label(type: String): String = if (type == PLATFORM) "平台交易" else "直接收款"
 }
 
+/** 运营账号状态 */
+object AccountStatus {
+    const val ACTIVE = "active"
+    const val PAUSED = "paused"
+    const val DISABLED = "disabled"
+    val all = listOf(ACTIVE, PAUSED, DISABLED)
+
+    fun label(status: String): String = when (status) {
+        PAUSED -> "已暂停"
+        DISABLED -> "已停用"
+        else -> "运营中"
+    }
+}
+
+/** 项目状态 */
+object ProjectStatus {
+    const val ACTIVE = "active"
+    const val COMPLETED = "completed"
+    const val ARCHIVED = "archived"
+    val all = listOf(ACTIVE, COMPLETED, ARCHIVED)
+
+    fun label(status: String): String = when (status) {
+        COMPLETED -> "已完成"
+        ARCHIVED -> "已归档"
+        else -> "进行中"
+    }
+}
+
+/** 账号运营成本类型 */
+object OpCostType {
+    const val REPOST = "repost"
+    const val PROMO = "promo"
+    const val OTHER = "other"
+    val all = listOf(REPOST, PROMO, OTHER)
+
+    fun label(type: String): String = when (type) {
+        REPOST -> "补单费用"
+        PROMO -> "推广费用"
+        else -> "其他费用"
+    }
+}
+
+/** 运营账号（账号 → 项目 → 订单层级的最上层） */
+data class Account(
+    val id: String = newId(),
+    val name: String = "",
+    val code: String = "",
+    val startDate: String = "",
+    val status: String = AccountStatus.ACTIVE,
+    /** 默认补单单价（分/次），初始 4 元，修改只影响之后新建的记录 */
+    val defaultRepostPriceCents: Long = DEFAULT_REPOST_PRICE_CENTS,
+    val note: String = "",
+    val createdAt: String = "",
+    val updatedAt: String = "",
+    val deletedAt: String = "",
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("name", name)
+        put("code", code)
+        put("startDate", startDate)
+        put("status", status)
+        put("defaultRepostPriceCents", defaultRepostPriceCents)
+        put("note", note)
+        put("createdAt", createdAt)
+        put("updatedAt", updatedAt)
+        put("deletedAt", deletedAt)
+    }
+
+    companion object {
+        fun fromJson(o: JSONObject) = Account(
+            id = o.str("id").ifBlank { newId() },
+            name = o.str("name"),
+            code = o.str("code"),
+            startDate = o.str("startDate"),
+            status = o.str("status").ifBlank { AccountStatus.ACTIVE },
+            defaultRepostPriceCents = o.lng("defaultRepostPriceCents", DEFAULT_REPOST_PRICE_CENTS).coerceAtLeast(0L),
+            note = o.str("note"),
+            createdAt = o.str("createdAt"),
+            updatedAt = o.str("updatedAt"),
+            deletedAt = o.str("deletedAt"),
+        )
+    }
+}
+
+/** 账号运营成本（补单 / 推广 / 其他），只归属于账号，不分摊到项目或订单 */
+data class OperatingCost(
+    val id: String = newId(),
+    val accountId: String = "",
+    /** OpCostType */
+    val type: String = OpCostType.PROMO,
+    /** 发生日期 yyyy-MM-dd */
+    val date: String = "",
+    /** 补单次数（仅补单） */
+    val count: Int = 0,
+    /** 补单单价快照（分/次，仅补单），之后修改账号默认单价不影响历史 */
+    val unitPriceCents: Long = 0L,
+    /** 金额（分）：补单时等于 次数 × 单价快照；推广/其他直接填写 */
+    val amountCents: Long = 0L,
+    /** 费用名称（其他费用使用；推广可留空） */
+    val name: String = "",
+    /** 推广渠道（可选） */
+    val channel: String = "",
+    val note: String = "",
+    /** 是否已支付：已支付计入实际现金支出；未支付为待支付（仍计入已发生运营费用） */
+    val paid: Boolean = true,
+    val createdAt: String = "",
+    val deletedAt: String = "",
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("accountId", accountId)
+        put("type", type)
+        put("date", date)
+        put("count", count)
+        put("unitPriceCents", unitPriceCents)
+        put("amountCents", amountCents)
+        put("name", name)
+        put("channel", channel)
+        put("note", note)
+        put("paid", paid)
+        put("createdAt", createdAt)
+        put("deletedAt", deletedAt)
+    }
+
+    companion object {
+        fun fromJson(o: JSONObject) = OperatingCost(
+            id = o.str("id").ifBlank { newId() },
+            accountId = o.str("accountId"),
+            type = o.str("type").ifBlank { OpCostType.PROMO },
+            date = o.str("date"),
+            count = o.optInt("count", 0).coerceAtLeast(0),
+            unitPriceCents = o.lng("unitPriceCents").coerceAtLeast(0L),
+            amountCents = o.lng("amountCents").coerceAtLeast(0L),
+            name = o.str("name"),
+            channel = o.str("channel"),
+            note = o.str("note"),
+            paid = o.bl("paid", true),
+            createdAt = o.str("createdAt"),
+            deletedAt = o.str("deletedAt"),
+        )
+    }
+}
+
+/** 运营成本实际金额（分）：补单按 次数 × 单价快照，其余按填写金额 */
+fun opCostAmount(c: OperatingCost): Long =
+    if (c.type == OpCostType.REPOST) c.count.coerceAtLeast(0).toLong() * c.unitPriceCents.coerceAtLeast(0L)
+    else c.amountCents.coerceAtLeast(0L)
+
 data class Project(
     val id: String = newId(),
     val name: String = "",
+    /** 所属账号（必填；一个项目只能归属一个账号） */
+    val accountId: String = "",
+    /** 项目编号（自动生成，可修改） */
+    val code: String = "",
     val description: String = "",
     val createdAt: String = "",
     val commissionRate: Double = DEFAULT_COMMISSION_RATE,
+    /** ProjectStatus */
+    val status: String = ProjectStatus.ACTIVE,
     val archived: Boolean = false,
     val deletedAt: String = "",
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
         put("name", name)
+        put("accountId", accountId)
+        put("code", code)
         put("description", description)
         put("createdAt", createdAt)
         put("commissionRate", commissionRate)
+        put("status", status)
         put("archived", archived)
         put("deletedAt", deletedAt)
     }
@@ -104,9 +284,12 @@ data class Project(
         fun fromJson(o: JSONObject) = Project(
             id = o.str("id").ifBlank { newId() },
             name = o.str("name"),
+            accountId = o.str("accountId"),
+            code = o.str("code"),
             description = o.str("description"),
             createdAt = o.str("createdAt"),
             commissionRate = o.dbl("commissionRate", DEFAULT_COMMISSION_RATE).coerceIn(0.0, 100.0),
+            status = o.str("status").ifBlank { ProjectStatus.ACTIVE },
             archived = o.bl("archived"),
             deletedAt = o.str("deletedAt"),
         )
@@ -117,7 +300,13 @@ data class Order(
     val id: String = newId(),
     val projectId: String = "",
     val name: String = "",
+    /** 客户名称或备注（可选） */
+    val customer: String = "",
+    /** 单号类别（用于新单号末尾，如 机械设计 / 土木工程 / 数媒，可自定义） */
+    val category: String = "",
     val createdAt: String = "",
+    /** 交付日期（可选） */
+    val deliveredAt: String = "",
     val contractCents: Long = 0L,
     val expectedCostCents: Long = 0L,
     /** 佣金计算成本基数，新建时默认等于预计成本，历史订单不随成本修改而自动变化 */
@@ -135,7 +324,10 @@ data class Order(
         put("id", id)
         put("projectId", projectId)
         put("name", name)
+        put("customer", customer)
+        put("category", category)
         put("createdAt", createdAt)
+        put("deliveredAt", deliveredAt)
         put("contractCents", contractCents)
         put("expectedCostCents", expectedCostCents)
         put("costBaseCents", costBaseCents)
@@ -154,7 +346,10 @@ data class Order(
             id = o.str("id").ifBlank { newId() },
             projectId = o.str("projectId"),
             name = o.str("name").ifBlank { "订单" },
+            customer = o.str("customer"),
+            category = o.str("category"),
             createdAt = o.str("createdAt"),
+            deliveredAt = o.str("deliveredAt"),
             contractCents = o.lng("contractCents"),
             expectedCostCents = o.lng("expectedCostCents"),
             costBaseCents = o.lng("costBaseCents"),
@@ -266,6 +461,42 @@ data class PaymentRecord(
                 deletedAt = o.str("deletedAt"),
             )
         }
+    }
+}
+
+/** 退款记录（实际退还给客户的金额，冲减已到账与收入） */
+data class RefundRecord(
+    val id: String = newId(),
+    val orderId: String = "",
+    val amountCents: Long = 0L,
+    val date: String = "",
+    val channel: String = "",
+    val note: String = "",
+    val createdAt: String = "",
+    val deletedAt: String = "",
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("orderId", orderId)
+        put("amountCents", amountCents)
+        put("date", date)
+        put("channel", channel)
+        put("note", note)
+        put("createdAt", createdAt)
+        put("deletedAt", deletedAt)
+    }
+
+    companion object {
+        fun fromJson(o: JSONObject) = RefundRecord(
+            id = o.str("id").ifBlank { newId() },
+            orderId = o.str("orderId"),
+            amountCents = o.lng("amountCents").coerceAtLeast(0L),
+            date = o.str("date"),
+            channel = o.str("channel"),
+            note = o.str("note"),
+            createdAt = o.str("createdAt"),
+            deletedAt = o.str("deletedAt"),
+        )
     }
 }
 

@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zhile.jizhang.data.Entry
 import com.zhile.jizhang.data.LedgerStore
+import com.zhile.jizhang.data.ProjectStatus
+import com.zhile.jizhang.data.accountNameOf
 import com.zhile.jizhang.data.calcOrder
 import com.zhile.jizhang.data.calcProject
 import com.zhile.jizhang.data.fmtMoney
@@ -99,11 +101,12 @@ fun ProjectDetailScreen(
     val costs = LedgerStore.costs
     val payments = LedgerStore.payments
     val commissions = LedgerStore.commissions
+    val refunds = LedgerStore.refunds
     val orders = remember(allOrders, projectId) {
         allOrders.filter { it.projectId == projectId && it.deletedAt.isBlank() }
     }
-    val calc = remember(project, allOrders, costs, payments, commissions) {
-        calcProject(project, allOrders, costs, payments, commissions)
+    val calc = remember(project, allOrders, costs, payments, commissions, refunds) {
+        calcProject(project, allOrders, costs, payments, commissions, refunds)
     }
     val entries = remember(LedgerStore.entries, projectId) {
         LedgerStore.entries.filter { it.projectId == projectId }
@@ -121,7 +124,7 @@ fun ProjectDetailScreen(
     ) {
         PageHeader(
             title = project.name.ifBlank { "未命名项目" },
-            subtitle = "创建于 ${project.createdAt}",
+            subtitle = "账号：${accountNameOf(project.accountId, LedgerStore.accounts)} · 编号 ${project.code.ifBlank { "未编号" }} · 创建于 ${project.createdAt}",
             onBack = onBack,
             actions = {
                 IconButton(onClick = onEditProject) {
@@ -163,13 +166,21 @@ fun ProjectDetailScreen(
                     }
                 }
                 HorizontalDivider(color = DividerLine, modifier = Modifier.padding(vertical = 12.dp))
+                InfoRow("项目状态", ProjectStatus.label(project.status))
                 InfoRow("默认佣金比例", fmtRate(project.commissionRate))
-                InfoRow("订单数量", "${calc.orderCount} 笔（进行中 ${calc.activeCount} 笔）")
-                InfoRow("累计收入", fmtMoney(calc.incomeCents))
-                InfoRow("累计成本", fmtMoney(calc.costCents))
-                InfoRow("待回款金额", fmtMoney(calc.receivableCents))
+                InfoRow("订单数量", "${calc.orderCount} 笔（进行中 ${calc.activeCount} 笔 · 已完成 ${calc.completedCount} 笔 · 已结清 ${calc.settledCount} 笔）")
+                InfoRow("合同总金额", fmtMoney(calc.contractTotalCents))
+                InfoRow("已到账", fmtMoney(calc.receivedCents))
                 InfoRow("平台待放款", fmtMoney(calc.platformPendingCents))
+                InfoRow("客户待付款", fmtMoney(calc.receivableCents))
+                InfoRow("订单直接成本（已支付）", fmtMoney(calc.costCents))
+                InfoRow("已退款", fmtMoney(calc.refundCents))
                 InfoRow("待付佣金", fmtMoney(calc.commissionOwedCents))
+                InfoRow("累计收入（已结清合同额）", fmtMoney(calc.incomeCents))
+                Text(
+                    "项目利润只扣订单直接成本、应计佣金与平台手续费，不扣账号运营成本（运营成本只记在账号下，不重复扣）。",
+                    fontSize = 11.sp, color = TextTertiary, lineHeight = 15.sp, modifier = Modifier.padding(top = 6.dp),
+                )
             }
 
             // 订单列表
@@ -189,8 +200,8 @@ fun ProjectDetailScreen(
                 }
             } else {
                 orders.forEachIndexed { idx, o ->
-                    val oc = remember(o, costs, payments, commissions) {
-                        calcOrder(o, costs, payments, commissions)
+                    val oc = remember(o, costs, payments, commissions, refunds) {
+                        calcOrder(o, costs, payments, commissions, refunds)
                     }
                     Box(Modifier.padding(bottom = 10.dp)) {
                         OrderSummaryCard(

@@ -2,13 +2,21 @@ package com.zhile.jizhang.ui.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -19,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -34,17 +43,22 @@ import com.zhile.jizhang.data.today
 import com.zhile.jizhang.ui.theme.AppCard
 import com.zhile.jizhang.ui.theme.AppDialog
 import com.zhile.jizhang.ui.theme.ConfirmDialog
+import com.zhile.jizhang.ui.theme.DividerLine
 import com.zhile.jizhang.ui.theme.LinkText
 import com.zhile.jizhang.ui.theme.PageHeader
 import com.zhile.jizhang.ui.theme.Primary
 import com.zhile.jizhang.ui.theme.PrimaryButton
+import com.zhile.jizhang.ui.theme.PrimarySoft
 import com.zhile.jizhang.ui.theme.Red
 import com.zhile.jizhang.ui.theme.SectionHeader
 import com.zhile.jizhang.ui.theme.SecondaryButton
 import com.zhile.jizhang.ui.theme.TextPrimary
 import com.zhile.jizhang.ui.theme.TextSecondary
 import com.zhile.jizhang.ui.theme.TextTertiary
+import com.zhile.jizhang.ui.theme.THEMES
 import com.zhile.jizhang.ui.theme.ZhileField
+import com.zhile.jizhang.ui.theme.ZhilePalette
+import com.zhile.jizhang.ui.theme.ZhileThemeStore
 
 /**
  * 设置：默认佣金比例、账本导出 / 导入 / 清空、检查更新与版本信息。
@@ -133,6 +147,25 @@ fun SettingsScreen() {
                 AppCard(padding = 12.dp) {
                     Text(tip.orEmpty(), color = Primary, fontSize = 12.5.sp, lineHeight = 18.sp)
                 }
+            }
+
+            SectionHeader("主题外观")
+            AppCard(padding = 10.dp) {
+                val curKey = ZhileThemeStore.current().key
+                THEMES.forEach { t ->
+                    ThemeOptionRow(
+                        theme = t,
+                        selected = curKey == t.key,
+                        onClick = { ZhileThemeStore.setTheme(ctx, t.key) },
+                    )
+                }
+                Text(
+                    "选择后立即生效。深色模式在夜间使用更护眼。",
+                    fontSize = 11.5.sp,
+                    lineHeight = 17.sp,
+                    color = TextTertiary,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                )
             }
 
             SectionHeader("默认设置")
@@ -352,6 +385,67 @@ private fun SettingActionRow(
                 text = actionText,
                 onClick = onClick,
                 color = if (danger) Red else Primary,
+            )
+        }
+    }
+}
+
+/** 主题选项行：用主题自己的背景 / 主色画小圆点预览，选中项高亮 */
+@Composable
+private fun ThemeOptionRow(
+    theme: ZhilePalette,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (selected) PrimarySoft else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(30.dp)
+                .clip(CircleShape)
+                .background(theme.bg)
+                .border(1.dp, DividerLine, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier
+                    .size(12.dp)
+                    .clip(CircleShape)
+                    .background(theme.primary)
+            )
+        }
+        Column(
+            Modifier
+                .weight(1f)
+                .padding(start = 10.dp)
+        ) {
+            Text(
+                theme.name,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = TextPrimary,
+            )
+            Text(
+                if (theme.isDark) "深色模式" else "浅色模式",
+                fontSize = 11.sp,
+                color = TextTertiary,
+                modifier = Modifier.padding(top = 1.dp),
+            )
+        }
+        if (selected) {
+            Text(
+                "使用中",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Primary,
             )
         }
     }

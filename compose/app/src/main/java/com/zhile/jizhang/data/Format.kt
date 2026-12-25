@@ -97,3 +97,16 @@ fun daysBetween(start: String, end: String): Long? {
     val e = dateToMillis(end) ?: return null
     return (e - s) / (24L * 3600L * 1000L)
 }
+
+/** 取日期所在月份 yyyy-MM，非法返回空串 */
+fun monthOf(date: String): String = if (date.length >= 7 && date[4] == '-') date.take(7) else ""
+
+/** 当前月份 yyyy-MM */
+fun currentMonth(): String = today().take(7)
+
+/** date 是否在 [start, end] 内；空的边界视为不限 */
+fun dateInRange(date: String, start: String, end: String): Boolean {
+    if (start.isNotBlank() && date < start) return false
+    if (end.isNotBlank() && date > end) return false
+    return true
+}

@@ -1,10 +1,6 @@
 package com.zhile.jizhang.ui.screens
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,37 +8,74 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ReceiptLong
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.zhile.jizhang.data.*
-import com.zhile.jizhang.ui.theme.*
+import com.zhile.jizhang.data.Biz
+import com.zhile.jizhang.data.CommissionMode
+import com.zhile.jizhang.data.CommissionPayment
+import com.zhile.jizhang.data.CostRecord
+import com.zhile.jizhang.data.FundStatus
+import com.zhile.jizhang.data.LedgerStore
+import com.zhile.jizhang.data.PaymentRecord
+import com.zhile.jizhang.data.PaymentType
+import com.zhile.jizhang.data.RefundRecord
+import com.zhile.jizhang.data.accountNameOf
+import com.zhile.jizhang.data.calcOrder
+import com.zhile.jizhang.data.centsToPlain
+import com.zhile.jizhang.data.effectiveFee
+import com.zhile.jizhang.data.fmtMoney
+import com.zhile.jizhang.data.fmtRate
+import com.zhile.jizhang.data.normDateOr
+import com.zhile.jizhang.data.nowStamp
+import com.zhile.jizhang.data.parseYuanToCents
+import com.zhile.jizhang.data.today
+import com.zhile.jizhang.ui.theme.Amber
+import com.zhile.jizhang.ui.theme.AmberSoft
+import com.zhile.jizhang.ui.theme.AppCard
+import com.zhile.jizhang.ui.theme.AppDialog
+import com.zhile.jizhang.ui.theme.BizChip
+import com.zhile.jizhang.ui.theme.ConfirmDialog
+import com.zhile.jizhang.ui.theme.DangerButton
+import com.zhile.jizhang.ui.theme.EmptyState
+import com.zhile.jizhang.ui.theme.FundChip
+import com.zhile.jizhang.ui.theme.Green
+import com.zhile.jizhang.ui.theme.GreenSoft
+import com.zhile.jizhang.ui.theme.InfoRow
+import com.zhile.jizhang.ui.theme.LinkText
+import com.zhile.jizhang.ui.theme.PageHeader
+import com.zhile.jizhang.ui.theme.Primary
+import com.zhile.jizhang.ui.theme.PrimarySoft
+import com.zhile.jizhang.ui.theme.Red
+import com.zhile.jizhang.ui.theme.RedSoft
+import com.zhile.jizhang.ui.theme.ScreenPadding
+import com.zhile.jizhang.ui.theme.SecondaryButton
+import com.zhile.jizhang.ui.theme.SectionHeader
+import com.zhile.jizhang.ui.theme.Segmented
+import com.zhile.jizhang.ui.theme.SmallStatTile
+import com.zhile.jizhang.ui.theme.SoftBg
+import com.zhile.jizhang.ui.theme.StatusChip
+import com.zhile.jizhang.ui.theme.TextPrimary
+import com.zhile.jizhang.ui.theme.TextSecondary
+import com.zhile.jizhang.ui.theme.TextTertiary
+import com.zhile.jizhang.ui.theme.ZhileDateField
+import com.zhile.jizhang.ui.theme.ZhileDropdown
+import com.zhile.jizhang.ui.theme.ZhileField
+import com.zhile.jizhang.data.newId
 
 @Composable
 fun OrderDetailScreen(
@@ -55,963 +88,674 @@ fun OrderDetailScreen(
     if (order == null) {
         Column(Modifier.fillMaxSize()) {
             PageHeader("订单详情", onBack = onBack)
-            EmptyState(
-                icon = Icons.Outlined.ReceiptLong,
-                title = "订单不存在",
-                subtitle = "它可能已被删除，返回上一页看看",
-            )
+            EmptyState(Icons.Outlined.ReceiptLong, "订单不存在", "该订单可能已被删除，返回订单列表看看。")
         }
         return
     }
-
-    val allCosts = LedgerStore.costs
-    val allPayments = LedgerStore.payments
-    val allCommissions = LedgerStore.commissions
-    val calc = remember(order, allCosts, allPayments, allCommissions) {
-        calcOrder(order, allCosts, allPayments, allCommissions)
-    }
-    val costList = remember(allCosts, orderId) {
-        allCosts.filter { it.orderId == orderId && it.deletedAt.isBlank() }
-    }
-    val payList = remember(allPayments, orderId) {
-        allPayments.filter { it.orderId == orderId && it.deletedAt.isBlank() }
-    }
-    val commList = remember(allCommissions, orderId) {
-        allCommissions.filter { it.orderId == orderId && it.deletedAt.isBlank() }
-    }
+    val costs = LedgerStore.costsOf(orderId)
+    val payments = LedgerStore.paymentsOf(orderId)
+    val commissions = LedgerStore.commissionsOf(orderId)
+    val refunds = LedgerStore.refundsOf(orderId)
+    val calc = calcOrder(order, costs, payments, commissions, refunds)
     val project = LedgerStore.projectById(order.projectId)
+    val projectLabel = "${accountNameOf(project?.accountId.orEmpty(), LedgerStore.accounts)} · ${project?.name ?: "未知项目"}"
 
-    var showBiz by remember { mutableStateOf(false) }
-    var showAddCost by remember { mutableStateOf(false) }
-    var editCost by remember { mutableStateOf<CostRecord?>(null) }
-    var deleteCost by remember { mutableStateOf<CostRecord?>(null) }
     var showAddPayment by remember { mutableStateOf(false) }
-    var editPayment by remember { mutableStateOf<PaymentRecord?>(null) }
-    var releasePayment by remember { mutableStateOf<PaymentRecord?>(null) }
-    var deletePayment by remember { mutableStateOf<PaymentRecord?>(null) }
+    var paymentEdit by remember { mutableStateOf<PaymentRecord?>(null) }
+    var showAddCost by remember { mutableStateOf(false) }
+    var costEdit by remember { mutableStateOf<CostRecord?>(null) }
     var showAddCommission by remember { mutableStateOf(false) }
+    var commissionEdit by remember { mutableStateOf<CommissionPayment?>(null) }
+    var showAddRefund by remember { mutableStateOf(false) }
+    var refundEdit by remember { mutableStateOf<RefundRecord?>(null) }
+    var deletePayment by remember { mutableStateOf<PaymentRecord?>(null) }
+    var deleteCost by remember { mutableStateOf<CostRecord?>(null) }
     var deleteCommission by remember { mutableStateOf<CommissionPayment?>(null) }
+    var deleteRefund by remember { mutableStateOf<RefundRecord?>(null) }
     var confirmDeleteOrder by remember { mutableStateOf(false) }
+    var tip by remember { mutableStateOf<String?>(null) }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(bottom = 28.dp)
-    ) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(ScreenPadding)) {
         PageHeader(
-            title = "订单详情",
-            subtitle = "订单编号 ${order.id}",
+            title = order.name.ifBlank { "未命名订单" },
+            subtitle = order.id,
             onBack = onBack,
-            actions = {
-                IconButton(onClick = onEdit) {
-                    Icon(Icons.Outlined.Edit, contentDescription = "编辑订单", tint = TextPrimary)
-                }
-            },
+            actions = { LinkText("编辑", onEdit) },
         )
-        Column(Modifier.padding(horizontal = 16.dp)) {
-            // ---------- 概览 ----------
-            AppCard(padding = 16.dp) {
-                Text(
-                    order.name.ifBlank { "未命名订单" },
-                    color = TextPrimary,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "项目：${project?.name?.ifBlank { "未命名项目" } ?: "未归属项目"}",
-                        color = TextSecondary,
-                        fontSize = 12.5.sp,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text("创建于 ${order.createdAt}", color = TextTertiary, fontSize = 11.5.sp)
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    BizChip(order.bizStatus)
-                    FundChip(calc.fund.status)
-                    CommissionChip(calc.commission.status)
-                }
-                HorizontalDivider(color = DividerLine, modifier = Modifier.padding(vertical = 12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Column(Modifier.weight(1f)) {
-                        Text("预计利润", color = TextSecondary, fontSize = 12.sp)
-                        Text(
-                            fmtMoney(calc.estimatedProfitCents),
-                            color = if (order.bizStatus == Biz.CANCELLED) TextTertiary else if (calc.estimatedProfitCents >= 0) TextPrimary else Red,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            if (order.bizStatus == Biz.CANCELLED) "已取消，不计入利润" else "未结清订单预计合计",
-                            color = TextTertiary,
-                            fontSize = 10.5.sp,
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
+        tip?.let { Text(it, fontSize = 12.sp, color = Primary, modifier = Modifier.padding(bottom = 6.dp)) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            BizChip(order.bizStatus)
+            FundChip(calc.fund.status)
+            StatusChip("佣金 ${fmtMoney(calc.commission.dueCents)}", TextSecondary, SoftBg)
+            if (calc.countedSettled) StatusChip("已计入已结清", Green, GreenSoft)
+        }
+        Spacer(Modifier.height(8.dp))
+
+        AppCard {
+            InfoRow("订单编号", order.id)
+            InfoRow("所属项目", projectLabel)
+            InfoRow("客户名称", order.customer.ifBlank { "未填写" })
+            InfoRow("订单类别", order.category.ifBlank { "未分类" })
+            InfoRow("创建日期", order.createdAt)
+            InfoRow("交付日期", order.deliveredAt.ifBlank { "未填写" })
+            InfoRow("佣金方式", if (order.commissionMode == CommissionMode.MANUAL) "手动金额" else "按比例 ${fmtRate(order.commissionRate)}（基数 ${fmtMoney(order.costBaseCents)}）")
+            if (order.note.isNotBlank()) InfoRow("备注", order.note)
+        }
+
+        SectionHeader("业务进度")
+        AppCard {
+            ZhileDropdown(
+                label = "",
+                value = Biz.label(order.bizStatus),
+                options = Biz.all.map { it to Biz.label(it) },
+                onSelect = { st ->
+                    LedgerStore.updateOrder(order.copy(bizStatus = st))
+                    tip = "业务状态已更新为「${Biz.label(st)}」"
+                },
+            )
+            Text(
+                "业务进度：已下单 → 制作中 → 待交付 → 已交付 → 已完成；业务进度与资金进度、佣金状态互相独立。",
+                fontSize = 11.sp, color = TextTertiary, lineHeight = 15.sp, modifier = Modifier.padding(top = 6.dp),
+            )
+            if (order.bizStatus == Biz.CANCELLED) {
+                Text("已取消订单不计入利润、回款与待办统计，但记录全部保留；可恢复为已下单。", fontSize = 12.sp, color = Amber, modifier = Modifier.padding(top = 6.dp))
+                SecondaryButton("恢复订单", {
+                    LedgerStore.updateOrder(order.copy(bizStatus = Biz.ORDERED))
+                    tip = "订单已恢复为已下单"
+                }, Modifier.padding(top = 8.dp), compact = true)
+            } else {
+                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (order.bizStatus != Biz.COMPLETED) {
+                        SecondaryButton("标记已完成", {
+                            LedgerStore.updateOrder(order.copy(bizStatus = Biz.COMPLETED))
+                            tip = "订单业务已完成；利润仍按回款口径区分预计/已结清"
+                        }, compact = true)
                     }
-                    Column(Modifier.weight(1f)) {
-                        Text("已结清利润", color = TextSecondary, fontSize = 12.sp)
-                        Text(
-                            fmtMoney(calc.settledProfitCents),
-                            color = if (calc.countedSettled) Green else TextTertiary,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            if (calc.countedSettled) "订单已完整回款" else "回款完成后确认",
-                            color = TextTertiary,
-                            fontSize = 10.5.sp,
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
+                    if (order.bizStatus != Biz.CANCELLED) {
+                        DangerButton("取消订单", {
+                            LedgerStore.updateOrder(order.copy(bizStatus = Biz.CANCELLED))
+                            tip = "订单已取消：不再计入利润与统计，记录保留"
+                        }, compact = true)
                     }
                 }
             }
+        }
 
-            // ---------- 业务进度 ----------
-            SectionHeader("业务进度")
-            AppCard(padding = 16.dp) {
-                val curIdx = Biz.progress.indexOf(order.bizStatus)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Biz.progress.forEachIndexed { i, st ->
-                        val done = order.bizStatus != Biz.CANCELLED && curIdx >= i
-                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(
-                                Modifier
-                                    .size(22.dp)
-                                    .clip(CircleShape)
-                                    .background(if (done) Primary else SoftBg),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (done) {
-                                    Icon(Icons.Outlined.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-                                } else {
-                                    Text("${i + 1}", color = TextTertiary, fontSize = 10.sp)
-                                }
-                            }
-                            Text(
-                                Biz.label(st),
-                                color = if (done) TextPrimary else TextTertiary,
-                                fontSize = 10.5.sp,
-                                modifier = Modifier.padding(top = 4.dp),
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-                if (order.bizStatus == Biz.CANCELLED) {
-                    Text(
-                        "订单已取消：不计入预计利润与已结清利润；已记录的成本、回款与佣金支付仍保留。",
-                        color = Red,
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
-                        modifier = Modifier.padding(top = 10.dp),
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
-                SecondaryButton(
-                    "更新业务状态",
-                    onClick = { showBiz = true },
-                    modifier = Modifier.fillMaxWidth(),
-                    compact = true,
-                )
+        SectionHeader("资金与利润")
+        AppCard {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SmallStatTile("合同金额", fmtMoney(order.contractCents), Modifier.weight(1f))
+                SmallStatTile("已到账", fmtMoney(calc.fund.netReceivedCents), Modifier.weight(1f), hint = "扣手续费/退款")
             }
-
-            // ---------- 资金进度 ----------
-            SectionHeader("资金进度")
-            AppCard(padding = 16.dp) {
-                InfoRow("合同金额", fmtMoney(order.contractCents), bold = true)
-                InfoRow("已到账", fmtMoney(calc.fund.netReceivedCents), valueColor = if (calc.fund.netReceivedCents > 0L) Green else TextPrimary)
-                InfoRow("平台待放款", fmtMoney(calc.fund.platformPendingCents), valueColor = if (calc.fund.platformPendingCents > 0L) Amber else TextPrimary)
-                InfoRow("客户待付款", fmtMoney(calc.fund.customerDueCents), valueColor = if (calc.fund.customerDueCents > 0L) Amber else TextPrimary)
-                if (calc.fund.platformFeeCents > 0L) {
-                    InfoRow("平台手续费（已发生）", fmtMoney(calc.fund.platformFeeCents))
-                }
-                if (calc.fund.grossReceivedCents > calc.fund.netReceivedCents || calc.fund.platformPendingCents > 0L) {
-                    InfoRow("客户已支付合计", fmtMoney(calc.fund.grossReceivedCents + calc.fund.platformPendingCents))
-                }
-                HorizontalDivider(color = DividerLine, modifier = Modifier.padding(vertical = 10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "回款记录（${payList.size}）",
-                        color = TextPrimary,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f),
-                    )
-                    PrimaryButton("添加收款", onClick = { showAddPayment = true }, compact = true)
-                }
-                if (payList.isEmpty()) {
-                    Text(
-                        "还没有回款记录。支持一次性付款、定金 + 尾款分多次收款、平台交易（待放款 / 已放款）。",
-                        color = TextTertiary,
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
-                        modifier = Modifier.padding(top = 10.dp),
-                    )
-                }
-                payList.forEach { p ->
-                    PaymentRow(
-                        p = p,
-                        onEdit = { editPayment = p },
-                        onRelease = { releasePayment = p },
-                        onDelete = { deletePayment = p },
-                    )
-                }
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SmallStatTile("客户待付款", fmtMoney(calc.fund.customerDueCents), Modifier.weight(1f), hint = "合同−已到账−待放款+退款")
+                SmallStatTile("平台待放款", fmtMoney(calc.fund.platformPendingCents), Modifier.weight(1f))
             }
-
-            // ---------- 成本与佣金 ----------
-            SectionHeader("成本与佣金")
-            AppCard(padding = 16.dp) {
-                InfoRow("预计成本", fmtMoney(calc.cost.expectedCents))
-                InfoRow("实际成本（已支付）", fmtMoney(calc.cost.paidCents))
-                InfoRow(
-                    "待支付成本",
-                    fmtMoney(calc.cost.unpaidCents),
-                    valueColor = if (calc.cost.unpaidCents > 0L) Amber else TextPrimary,
-                )
-                HorizontalDivider(color = DividerLine, modifier = Modifier.padding(vertical = 8.dp))
-                if (order.commissionMode == CommissionMode.MANUAL) {
-                    InfoRow("佣金方式", "手动指定金额")
-                    InfoRow("应付佣金", fmtMoney(calc.commission.dueCents), bold = true)
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SmallStatTile("已退款", fmtMoney(calc.fund.refundCents), Modifier.weight(1f), valueColor = if (calc.fund.refundCents > 0L) Red else TextPrimary)
+                SmallStatTile("待付佣金", fmtMoney(calc.commission.unpaidCents), Modifier.weight(1f))
+            }
+            InfoRow("预计总成本", fmtMoney(calc.cost.expectedCents) + if (costs.isEmpty()) "（订单预计）" else "（成本明细）")
+            InfoRow("已支付成本", fmtMoney(calc.cost.paidCents))
+            InfoRow("待支付成本", fmtMoney(calc.cost.unpaidCents))
+            InfoRow("应计佣金", fmtMoney(calc.commission.dueCents))
+            InfoRow("已付佣金", fmtMoney(calc.commission.paidCents))
+            InfoRow("平台手续费（已到账部分）", fmtMoney(calc.fund.platformFeeCents))
+            InfoRow(
+                if (calc.countedSettled) "已结清利润" else "预计利润",
+                fmtMoney(if (calc.countedSettled) calc.settledProfitCents else calc.estimatedProfitCents),
+                valueColor = (if (calc.countedSettled) calc.settledProfitCents else calc.estimatedProfitCents).let { if (it < 0L) Red else TextPrimary },
+                bold = true,
+            )
+            Text(
+                if (calc.countedSettled) {
+                    "已结清：已完整回款且无退款。已结清利润 = 合同额 − 已支付成本 − 应计佣金 − 平台手续费。"
                 } else {
-                    InfoRow("佣金规则", "${fmtRate(order.commissionRate)} ×（合同 − 基数）")
-                    InfoRow("佣金计算成本基数", fmtMoney(order.costBaseCents))
-                    InfoRow("应付佣金", fmtMoney(calc.commission.dueCents), bold = true)
-                }
-                InfoRow("已付佣金", fmtMoney(calc.commission.paidCents), valueColor = if (calc.commission.paidCents > 0L) Green else TextPrimary)
-                InfoRow(
-                    "待付佣金",
-                    fmtMoney(calc.commission.unpaidCents),
-                    valueColor = if (calc.commission.unpaidCents > 0L) Amber else TextPrimary,
-                )
-                Text(
-                    "佣金即使还没付也计入利润；佣金付清后只更新「已付 / 待付」，不会虚增利润。",
-                    color = TextTertiary,
-                    fontSize = 11.5.sp,
-                    lineHeight = 16.sp,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
+                    "未结清：只计入预计利润，不计入已结清利润。预计利润 = 合同额 − 退款 − 预计总成本 − 应计佣金 − 平台手续费；未收到的佣金也计入利润。"
+                },
+                fontSize = 11.sp, color = TextTertiary, lineHeight = 15.sp, modifier = Modifier.padding(top = 6.dp),
+            )
+            if (calc.fund.status == FundStatus.REFUNDED) {
+                Text("该订单有退款记录，所以不计入已结清利润；实际利润已按退款金额调减。", fontSize = 12.sp, color = Red, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
 
-                HorizontalDivider(color = DividerLine, modifier = Modifier.padding(vertical = 10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "成本记录（${costList.size}）",
-                        color = TextPrimary,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f),
-                    )
-                    PrimaryButton("添加成本", onClick = { showAddCost = true }, compact = true)
-                }
-                if (costList.isEmpty()) {
-                    Text(
-                        "还没有成本记录。可记录多条成本，并分别标记是否已支付。",
-                        color = TextTertiary,
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
-                        modifier = Modifier.padding(top = 10.dp),
-                    )
-                }
-                costList.forEach { c ->
-                    CostRow(
-                        c = c,
-                        onTogglePaid = {
-                            val nowPaid = !c.paid
-                            LedgerStore.updateCost(
-                                c.copy(
-                                    paid = nowPaid,
-                                    payDate = if (nowPaid) c.payDate.ifBlank { today() } else c.payDate,
-                                )
-                            )
-                        },
-                        onEdit = { editCost = c },
-                        onDelete = { deleteCost = c },
-                    )
-                }
+        // ---------- 回款记录 ----------
+        SectionHeader("回款记录", action = { LinkText("+ 添加收款", { showAddPayment = true }) })
+        if (payments.isEmpty()) {
+            Text("还没有回款记录。支持一次性收款、定金+尾款多次收款，以及平台交易（客户付款 → 平台待放款 → 平台放款扣手续费 → 实际到账）。", fontSize = 12.sp, color = TextSecondary, modifier = Modifier.padding(bottom = 6.dp))
+        } else {
+            payments.forEach { p ->
+                PaymentRow(
+                    p = p,
+                    releaseHint = p.type == PaymentType.PLATFORM && !p.received,
+                    onRelease = { paymentEdit = p },
+                    onEdit = { paymentEdit = p },
+                    onDelete = { deletePayment = p },
+                )
+            }
+        }
 
-                HorizontalDivider(color = DividerLine, modifier = Modifier.padding(vertical = 10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "佣金支付记录（${commList.size}）",
-                        color = TextPrimary,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f),
-                    )
-                    SecondaryButton("登记佣金支付", onClick = { showAddCommission = true }, compact = true)
-                }
-                if (commList.isEmpty()) {
-                    Text(
-                        "还没有佣金支付记录。付款后在这里登记实际支付金额与日期。",
-                        color = TextTertiary,
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
-                        modifier = Modifier.padding(top = 10.dp),
-                    )
-                }
-                commList.forEach { c ->
-                    CommissionRow(c = c, onDelete = { deleteCommission = c })
+        // ---------- 退款记录 ----------
+        SectionHeader("退款记录", action = { LinkText("+ 登记退款", { showAddRefund = true }) })
+        if (refunds.isEmpty()) {
+            Text("没有退款记录。", fontSize = 12.sp, color = TextSecondary, modifier = Modifier.padding(bottom = 6.dp))
+        } else {
+            refunds.forEach { r ->
+                AppCard(modifier = Modifier.padding(bottom = 8.dp), padding = 12.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        StatusChip("退款", Amber, AmberSoft)
+                        Spacer(Modifier.width(8.dp))
+                        Text(r.channel.ifBlank { "退款" }, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = TextPrimary, modifier = Modifier.weight(1f))
+                        Text("−${fmtMoney(r.amountCents)}", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Red)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                        Text("${r.date}${if (r.note.isNotBlank()) " · ${r.note}" else ""}", fontSize = 12.sp, color = TextSecondary, modifier = Modifier.weight(1f))
+                        LinkText("编辑", { refundEdit = r }, fontSize = 12f)
+                        Spacer(Modifier.width(10.dp))
+                        LinkText("删除", { deleteRefund = r }, color = Red, fontSize = 12f)
+                    }
                 }
             }
+        }
 
-            Spacer(Modifier.height(20.dp))
-            DangerButton(
-                text = "删除订单",
-                onClick = { confirmDeleteOrder = true },
-                modifier = Modifier.fillMaxWidth(),
-                compact = false,
+        // ---------- 成本记录 ----------
+        SectionHeader("成本记录", action = { LinkText("+ 添加成本", { showAddCost = true }) })
+        if (costs.isEmpty()) {
+            Text("还没有成本明细。可追加多笔成本；已支付的计入实际支出，待支付的不计入实际支出。${if (order.expectedCostCents > 0L) "没有明细时按订单上的预计总成本 ${fmtMoney(order.expectedCostCents)} 计。" else ""}", fontSize = 12.sp, color = TextSecondary, modifier = Modifier.padding(bottom = 6.dp))
+        } else {
+            costs.forEach { c ->
+                AppCard(modifier = Modifier.padding(bottom = 8.dp), padding = 12.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(c.name.ifBlank { "成本" }, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = TextPrimary, modifier = Modifier.weight(1f))
+                        Text(fmtMoney(c.amountCents), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                        StatusChip(if (c.paid) "已支付" else "待支付", if (c.paid) Green else Amber, if (c.paid) GreenSoft else AmberSoft)
+                        Text(
+                            " ${c.payDate.ifBlank { "未填日期" }}${if (c.note.isNotBlank()) " · ${c.note}" else ""}",
+                            fontSize = 12.sp, color = TextSecondary, modifier = Modifier.weight(1f),
+                        )
+                        LinkText(if (c.paid) "标记待付" else "标记已付", {
+                            LedgerStore.updateCost(
+                                c.copy(paid = !c.paid, payDate = if (!c.paid) c.payDate.ifBlank { today() } else c.payDate)
+                            )
+                        }, fontSize = 12f)
+                        Spacer(Modifier.width(10.dp))
+                        LinkText("编辑", { costEdit = c }, fontSize = 12f)
+                        Spacer(Modifier.width(10.dp))
+                        LinkText("删除", { deleteCost = c }, color = Red, fontSize = 12f)
+                    }
+                }
+            }
+        }
+
+        // ---------- 佣金记录 ----------
+        SectionHeader("佣金支付记录", action = { LinkText("+ 登记佣金支付", { showAddCommission = true }) })
+        AppCard(modifier = Modifier.padding(bottom = 8.dp), padding = 12.dp) {
+            InfoRow("应计佣金", fmtMoney(calc.commission.dueCents))
+            InfoRow("已付佣金", fmtMoney(calc.commission.paidCents))
+            InfoRow("待付佣金", fmtMoney(calc.commission.unpaidCents))
+            Text(
+                if (order.commissionMode == CommissionMode.MANUAL) {
+                    "手动佣金：${fmtMoney(order.manualCommissionCents)}。"
+                } else {
+                    "按比例：(${fmtMoney(order.contractCents)} 合同 − ${fmtMoney(order.costBaseCents)} 成本基数) × ${fmtRate(order.commissionRate)} = ${fmtMoney(calc.commission.dueCents)}（负数按 0 计）。"
+                } + " 佣金未付清也计入利润；已保存的支付记录不受比例修改影响。",
+                fontSize = 11.sp, color = TextTertiary, lineHeight = 15.sp, modifier = Modifier.padding(top = 4.dp),
             )
         }
+        if (commissions.isEmpty()) {
+            Text("还没有佣金支付记录。", fontSize = 12.sp, color = TextSecondary, modifier = Modifier.padding(bottom = 6.dp))
+        } else {
+            commissions.forEach { cm ->
+                AppCard(modifier = Modifier.padding(bottom = 8.dp), padding = 12.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(cm.payDate.ifBlank { "未填日期" }, fontSize = 13.sp, color = TextSecondary, modifier = Modifier.weight(1f))
+                        Text("−${fmtMoney(cm.amountCents)}", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                        Text(cm.note.ifBlank { "佣金支付" }, fontSize = 12.sp, color = TextSecondary, modifier = Modifier.weight(1f))
+                        LinkText("编辑", { commissionEdit = cm }, fontSize = 12f)
+                        Spacer(Modifier.width(10.dp))
+                        LinkText("删除", { deleteCommission = cm }, color = Red, fontSize = 12f)
+                    }
+                }
+            }
+        }
+
+        SectionHeader("危险操作")
+        DangerButton(
+            text = "删除订单",
+            onClick = { confirmDeleteOrder = true },
+            modifier = Modifier.fillMaxWidth(),
+            compact = false,
+        )
+        Text(
+            "删除为软删除：订单及其成本、回款、佣金、退款记录不再计入统计，但数据仍保留在本机账本中。",
+            fontSize = 11.sp, color = TextTertiary, lineHeight = 15.sp, modifier = Modifier.padding(top = 6.dp, bottom = 24.dp),
+        )
     }
 
-    // ---------- 弹窗 ----------
-    if (showBiz) {
-        BizDialog(
-            current = order.bizStatus,
-            onDismiss = { showBiz = false },
-            onPick = { st ->
-                LedgerStore.updateOrder(order.copy(bizStatus = st))
-                showBiz = false
+    if (confirmDeleteOrder) {
+        ConfirmDialog(
+            title = "删除订单",
+            message = "将删除订单「${order.name}」及其 ${costs.size} 条成本、${payments.size} 条回款、${commissions.size} 条佣金、${refunds.size} 条退款记录（软删除，保留数据但不再计入统计）。确定删除吗？",
+            onDismiss = { confirmDeleteOrder = false },
+            onConfirm = {
+                confirmDeleteOrder = false
+                LedgerStore.softDeleteOrder(order.id)
+                onDeleted()
             },
         )
+    }
+
+    if (showAddPayment) {
+        PaymentDialog(order, null, onDismiss = { showAddPayment = false }) { p ->
+            LedgerStore.addPayment(p)
+            showAddPayment = false
+            tip = if (p.type == PaymentType.PLATFORM && !p.received) "已记录平台收款，资金状态：平台待放款" else "已保存回款记录"
+        }
+    }
+    val pe = paymentEdit
+    if (pe != null) {
+        PaymentDialog(order, pe, onDismiss = { paymentEdit = null }) { p ->
+            LedgerStore.updatePayment(p)
+            paymentEdit = null
+            tip = "回款记录已更新"
+        }
     }
     if (showAddCost) {
-        CostDialog(
-            orderId = orderId,
-            initial = null,
-            onDismiss = { showAddCost = false },
-            onSave = { c ->
-                LedgerStore.addCost(c)
-                showAddCost = false
-            },
-        )
+        CostDialog(order, null, onDismiss = { showAddCost = false }) { c ->
+            LedgerStore.addCost(c)
+            showAddCost = false
+            tip = "已添加成本记录；预计成本以成本明细合计为准"
+        }
     }
-    editCost?.let { c ->
-        CostDialog(
-            orderId = orderId,
-            initial = c,
-            onDismiss = { editCost = null },
-            onSave = { nc ->
-                LedgerStore.updateCost(nc)
-                editCost = null
+    val ce = costEdit
+    if (ce != null) {
+        CostDialog(order, ce, onDismiss = { costEdit = null }) { c ->
+            LedgerStore.updateCost(c)
+            costEdit = null
+            tip = "成本记录已更新"
+        }
+    }
+    if (showAddCommission) {
+        CommissionDialog(order, null, onDismiss = { showAddCommission = false }) { c ->
+            LedgerStore.addCommission(c)
+            showAddCommission = false
+            tip = "已登记佣金支付"
+        }
+    }
+    val cme = commissionEdit
+    if (cme != null) {
+        CommissionDialog(order, cme, onDismiss = { commissionEdit = null }) { c ->
+            LedgerStore.updateCommission(c)
+            commissionEdit = null
+            tip = "佣金支付记录已更新"
+        }
+    }
+    if (showAddRefund) {
+        RefundDialog(order, null, onDismiss = { showAddRefund = false }) { r ->
+            LedgerStore.addRefund(r)
+            showAddRefund = false
+            tip = "已登记退款；该订单不计入已结清利润"
+        }
+    }
+    val re = refundEdit
+    if (re != null) {
+        RefundDialog(order, re, onDismiss = { refundEdit = null }) { r ->
+            LedgerStore.updateRefund(r)
+            refundEdit = null
+            tip = "退款记录已更新"
+        }
+    }
+    deletePayment?.let { p ->
+        ConfirmDialog(
+            title = "删除回款记录",
+            message = "将删除 ${p.date} 的${if (p.type == PaymentType.PLATFORM) "平台" else "直接"}收款 ${fmtMoney(p.amountCents)}，删除后不再计入回款与利润统计。",
+            onDismiss = { deletePayment = null },
+            onConfirm = {
+                LedgerStore.softDeletePayment(p.id)
+                deletePayment = null
+                tip = "已删除回款记录"
             },
         )
     }
     deleteCost?.let { c ->
         ConfirmDialog(
             title = "删除成本记录",
-            message = "确定删除「${c.name.ifBlank { "成本" }}」${fmtMoney(c.amountCents)} 吗？",
+            message = "将删除成本「${c.name}」${fmtMoney(c.amountCents)}，删除后不再计入成本与利润。",
             onDismiss = { deleteCost = null },
             onConfirm = {
                 LedgerStore.softDeleteCost(c.id)
                 deleteCost = null
-            },
-        )
-    }
-    if (showAddPayment) {
-        PaymentDialog(
-            orderId = orderId,
-            initial = null,
-            onDismiss = { showAddPayment = false },
-            onSave = { p ->
-                LedgerStore.addPayment(p)
-                showAddPayment = false
-            },
-        )
-    }
-    editPayment?.let { p ->
-        PaymentDialog(
-            orderId = orderId,
-            initial = p,
-            onDismiss = { editPayment = null },
-            onSave = { np ->
-                LedgerStore.updatePayment(np)
-                editPayment = null
-            },
-        )
-    }
-    releasePayment?.let { p ->
-        ReleasePaymentDialog(
-            record = p,
-            onDismiss = { releasePayment = null },
-            onConfirm = { np ->
-                LedgerStore.updatePayment(np)
-                releasePayment = null
-            },
-        )
-    }
-    deletePayment?.let { p ->
-        ConfirmDialog(
-            title = "删除回款记录",
-            message = "确定删除这笔 ${fmtMoney(p.amountCents)} 的回款记录吗？",
-            onDismiss = { deletePayment = null },
-            onConfirm = {
-                LedgerStore.softDeletePayment(p.id)
-                deletePayment = null
-            },
-        )
-    }
-    if (showAddCommission) {
-        CommissionDialog(
-            orderId = orderId,
-            defaultCents = calc.commission.unpaidCents,
-            onDismiss = { showAddCommission = false },
-            onSave = { c ->
-                LedgerStore.addCommission(c)
-                showAddCommission = false
+                tip = "已删除成本记录"
             },
         )
     }
     deleteCommission?.let { c ->
         ConfirmDialog(
             title = "删除佣金支付记录",
-            message = "确定删除 ${c.payDate} 这笔 ${fmtMoney(c.amountCents)} 的佣金支付记录吗？",
+            message = "将删除 ${c.payDate} 的佣金支付 ${fmtMoney(c.amountCents)}，删除后待付佣金会相应增加。",
             onDismiss = { deleteCommission = null },
             onConfirm = {
                 LedgerStore.softDeleteCommission(c.id)
                 deleteCommission = null
+                tip = "已删除佣金支付记录"
             },
         )
     }
-    if (confirmDeleteOrder) {
+    deleteRefund?.let { r ->
         ConfirmDialog(
-            title = "删除订单",
-            message = "订单将被软删除（数据仍保留在本机账本中，不再显示和参与统计），其成本、回款、佣金记录也会一并隐藏。",
-            onDismiss = { confirmDeleteOrder = false },
+            title = "删除退款记录",
+            message = "将删除 ${r.date} 的退款 ${fmtMoney(r.amountCents)}，删除后订单资金与利润会重新计算。",
+            onDismiss = { deleteRefund = null },
             onConfirm = {
-                confirmDeleteOrder = false
-                LedgerStore.softDeleteOrder(orderId)
-                onDeleted()
+                LedgerStore.softDeleteRefund(r.id)
+                deleteRefund = null
+                tip = "已删除退款记录"
             },
         )
     }
 }
-
-// ---------- 列表行 ----------
 
 @Composable
 private fun PaymentRow(
     p: PaymentRecord,
-    onEdit: () -> Unit,
+    releaseHint: Boolean,
     onRelease: () -> Unit,
+    onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val fee = effectiveFee(p)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(top = 10.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(SoftBg)
-            .padding(12.dp)
-    ) {
+    AppCard(modifier = Modifier.padding(bottom = 8.dp), padding = 12.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    PaymentType.label(p.type) + (if (p.label.isNotBlank()) " · ${p.label}" else ""),
-                    color = TextPrimary,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val sub = buildString {
-                    if (p.received) append("到账 ${p.receivedDate.ifBlank { p.date }}")
-                    else append("客户付款 ${p.date}")
-                    if (p.channel.isNotBlank()) append(" · ${p.channel}")
-                }
-                Text(
-                    sub,
-                    color = TextSecondary,
-                    fontSize = 11.5.sp,
-                    modifier = Modifier.padding(top = 2.dp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(start = 8.dp)) {
-                Text(
-                    fmtMoney(if (p.received) p.amountCents - fee else p.amountCents),
-                    color = TextPrimary,
-                    fontSize = 14.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                )
-                Spacer(Modifier.height(3.dp))
-                if (p.received) StatusChip("已到账", Green, GreenSoft)
-                else StatusChip("平台待放款", Amber, AmberSoft)
-            }
+            StatusChip(
+                if (p.type == PaymentType.PLATFORM) "平台收款" else "直接收款",
+                if (p.type == PaymentType.PLATFORM) Primary else Green,
+                if (p.type == PaymentType.PLATFORM) PrimarySoft else GreenSoft,
+            )
+            Spacer(Modifier.width(6.dp))
+            StatusChip(
+                if (p.received) "已到账" else if (p.type == PaymentType.PLATFORM) "平台待放款" else "未到账",
+                if (p.received) Green else Amber,
+                if (p.received) GreenSoft else AmberSoft,
+            )
+            Spacer(Modifier.weight(1f))
+            Text(fmtMoney(p.amountCents), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
         }
-        if (p.type == PaymentType.PLATFORM && p.received) {
+        Text(
+            "${p.label.ifBlank { "收款" }} · ${p.date}${if (p.channel.isNotBlank()) " · ${p.channel}" else ""}" +
+                (if (p.received && p.receivedDate.isNotBlank()) " · 到账 ${p.receivedDate}" else "") +
+                (if (p.platformFeeCents > 0L) " · 手续费 ${fmtMoney(p.platformFeeCents)}" else "") +
+                (if (p.note.isNotBlank()) " · ${p.note}" else ""),
+            fontSize = 12.sp, color = TextSecondary, modifier = Modifier.padding(top = 4.dp),
+        )
+        if (p.received) {
             Text(
-                "客户支付 ${fmtMoney(p.amountCents)} · 平台手续费 ${fmtMoney(fee)}",
-                color = TextTertiary,
-                fontSize = 11.sp,
-                modifier = Modifier.padding(top = 4.dp),
+                "实际到账净额：${fmtMoney(p.amountCents - effectiveFee(p))}",
+                fontSize = 11.5.sp, color = TextTertiary, modifier = Modifier.padding(top = 2.dp),
             )
         }
-        if (p.note.isNotBlank()) {
-            Text(p.note, color = TextTertiary, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (p.type == PaymentType.PLATFORM && !p.received) {
-                LinkText("登记平台放款", onRelease, fontSize = 12.5f)
+            if (releaseHint) {
+                SecondaryButton("登记放款", onRelease, modifier = Modifier, compact = true)
+                Spacer(Modifier.width(10.dp))
             }
-            LinkText("编辑", onEdit, fontSize = 12.5f)
-            Spacer(Modifier.weight(1f))
-            LinkText("删除", onDelete, color = Red, fontSize = 12.5f)
+            LinkText("编辑", onEdit, fontSize = 12f)
+            Spacer(Modifier.width(10.dp))
+            LinkText("删除", onDelete, color = Red, fontSize = 12f)
         }
-    }
-}
-
-@Composable
-private fun CostRow(
-    c: CostRecord,
-    onTogglePaid: () -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(top = 10.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(SoftBg)
-            .padding(12.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    c.name.ifBlank { "成本" },
-                    color = TextPrimary,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val sub = buildString {
-                    if (c.paid) append("已支付") else append("待支付")
-                    if (c.payDate.isNotBlank()) append(" · ${c.payDate}")
-                }
-                Text(sub, color = TextSecondary, fontSize = 11.5.sp, modifier = Modifier.padding(top = 2.dp))
-            }
-            Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(start = 8.dp)) {
-                Text(fmtMoney(c.amountCents), color = TextPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                Spacer(Modifier.height(3.dp))
-                if (c.paid) StatusChip("已支付", Green, GreenSoft) else StatusChip("待支付", Amber, AmberSoft)
-            }
-        }
-        if (c.note.isNotBlank()) {
-            Text(c.note, color = TextTertiary, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            LinkText(if (c.paid) "改为待支付" else "标记已支付", onTogglePaid, fontSize = 12.5f)
-            LinkText("编辑", onEdit, fontSize = 12.5f)
-            Spacer(Modifier.weight(1f))
-            LinkText("删除", onDelete, color = Red, fontSize = 12.5f)
-        }
-    }
-}
-
-@Composable
-private fun CommissionRow(c: CommissionPayment, onDelete: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(top = 10.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(SoftBg)
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text("佣金支付", color = TextPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
-            val sub = listOfNotNull(
-                c.payDate.takeIf { it.isNotBlank() },
-                c.note.takeIf { it.isNotBlank() },
-            ).joinToString(" · ").ifBlank { "已支付" }
-            Text(sub, color = TextSecondary, fontSize = 11.5.sp, modifier = Modifier.padding(top = 2.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-        Text(
-            fmtMoney(c.amountCents),
-            color = TextPrimary,
-            fontSize = 14.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(start = 8.dp),
-        )
-        LinkText("删除", onDelete, color = Red, fontSize = 12.5f)
-    }
-}
-
-// ---------- 弹窗 ----------
-
-@Composable
-private fun BizDialog(current: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
-    val options = Biz.progress + Biz.CANCELLED
-    AppDialog(
-        title = "更新业务状态",
-        onDismiss = onDismiss,
-        confirmText = "关闭",
-        onConfirm = onDismiss,
-    ) {
-        options.forEach { st ->
-            val sel = st == current
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (sel) PrimarySoft else SoftBg)
-                    .clickable { onPick(st) }
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    Biz.label(st),
-                    color = if (st == Biz.CANCELLED) Red else if (sel) Primary else TextPrimary,
-                    fontSize = 14.sp,
-                    fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
-                    modifier = Modifier.weight(1f),
-                )
-                if (sel) Icon(Icons.Outlined.Check, contentDescription = null, tint = Primary, modifier = Modifier.size(18.dp))
-            }
-        }
-        Text(
-            "业务状态与资金状态相互独立，更新业务状态不会改变回款记录；取消除外，取消后订单不再计入利润统计。",
-            color = TextTertiary,
-            fontSize = 11.5.sp,
-            lineHeight = 16.sp,
-        )
     }
 }
 
 @Composable
 private fun PaymentDialog(
-    orderId: String,
-    initial: PaymentRecord?,
+    order: com.zhile.jizhang.data.Order,
+    existing: PaymentRecord?,
     onDismiss: () -> Unit,
     onSave: (PaymentRecord) -> Unit,
 ) {
-    var typeIndex by remember { mutableIntStateOf(if (initial?.type == PaymentType.PLATFORM) 1 else 0) }
-    var label by remember { mutableStateOf(initial?.label ?: "") }
-    var amount by remember { mutableStateOf(initial?.amountCents?.let { centsToPlain(it) } ?: "") }
-    var channel by remember { mutableStateOf(initial?.channel ?: "") }
-    var date by remember { mutableStateOf(initial?.date?.ifBlank { today() } ?: today()) }
-    var released by remember { mutableStateOf(initial?.received ?: false) }
-    var releaseDate by remember { mutableStateOf(initial?.receivedDate?.ifBlank { today() } ?: today()) }
-    var fee by remember { mutableStateOf(initial?.platformFeeCents?.let { centsToPlain(it) } ?: "") }
-    var note by remember { mutableStateOf(initial?.note ?: "") }
+    var type by remember { mutableStateOf(existing?.type ?: PaymentType.DIRECT) }
+    var label by remember { mutableStateOf(existing?.label ?: "") }
+    var amountText by remember { mutableStateOf(existing?.let { centsToPlain(it.amountCents) } ?: "") }
+    var channel by remember { mutableStateOf(existing?.channel ?: "") }
+    var date by remember { mutableStateOf(existing?.date?.ifBlank { today() } ?: today()) }
+    var received by remember { mutableStateOf(existing?.received ?: (existing == null && type == PaymentType.DIRECT)) }
+    var receivedDate by remember { mutableStateOf(existing?.receivedDate?.ifBlank { today() } ?: today()) }
+    var feeText by remember {
+        mutableStateOf(existing?.let { if (it.platformFeeCents > 0L) centsToPlain(it.platformFeeCents) else "" } ?: "")
+    }
+    var note by remember { mutableStateOf(existing?.note ?: "") }
     var tip by remember { mutableStateOf<String?>(null) }
-    val isPlatform = typeIndex == 1
-    val amountCents = parseYuanToCents(amount) ?: 0L
-    val feeCents = parseYuanToCents(fee.ifBlank { "0" }) ?: 0L
 
     AppDialog(
-        title = if (initial == null) "添加收款" else "编辑收款",
+        title = if (existing == null) "添加回款记录" else if (existing.type == PaymentType.PLATFORM && !existing.received) "登记平台放款 / 编辑回款" else "编辑回款记录",
         onDismiss = onDismiss,
         confirmText = "保存",
         onConfirm = {
-            val c = parseYuanToCents(amount)
-            val f = parseYuanToCents(fee.ifBlank { "0" })
-            val receivedFinal = if (isPlatform) released else true
-            when {
-                c == null || c <= 0L -> tip = "请输入大于 0 的收款金额"
-                isPlatform && released && f == null -> tip = "手续费格式不正确"
-                isPlatform && released && (f ?: 0L) > c -> tip = "平台手续费不能超过客户支付金额"
-                isPlatform && released && releaseDate.isBlank() -> tip = "请选择实际到账日期"
-                else -> onSave(
-                    PaymentRecord(
-                        id = initial?.id ?: newId(),
-                        orderId = orderId,
-                        type = if (isPlatform) PaymentType.PLATFORM else PaymentType.DIRECT,
-                        label = label.trim(),
-                        amountCents = c ?: 0L,
-                        channel = channel.trim(),
-                        received = receivedFinal,
-                        date = date.ifBlank { today() },
-                        receivedDate = if (receivedFinal) {
-                            (if (isPlatform) releaseDate else date).ifBlank { today() }
-                        } else "",
-                        platformFeeCents = if (isPlatform && receivedFinal) (f ?: 0L) else 0L,
-                        note = note.trim(),
-                        createdAt = initial?.createdAt ?: nowStamp(),
-                        deletedAt = initial?.deletedAt ?: "",
-                    )
-                )
-            }
-        },
-    ) {
-        Segmented(
-            options = listOf("直接收款", "平台交易"),
-            selected = typeIndex,
-            onSelect = { typeIndex = it; tip = null },
-        )
-        Text(
-            if (!isPlatform) {
-                "直接收款（客户直接付给你）保存后即视为已到账；定金与尾款可以分开添加多条记录。"
+            val cents = parseYuanToCents(amountText)
+            if (cents == null || cents <= 0L) {
+                tip = "请输入大于 0 的收款金额"
             } else {
-                "平台交易：客户付款后由平台放款。客户已付款但平台尚未打款时选择「平台待放款」，到账后再登记放款。"
-            },
-            color = TextTertiary,
-            fontSize = 12.sp,
-            lineHeight = 17.sp,
-        )
-        ZhileField(
-            value = label,
-            onValueChange = { label = it },
-            label = "收款类型（选填）",
-            placeholder = if (isPlatform) "如：平台货款" else "如：一次性 / 定金 / 尾款",
-        )
-        ZhileField(
-            value = amount,
-            onValueChange = { amount = it; tip = null },
-            label = if (isPlatform) "客户支付金额（元）" else "收款金额（元）",
-            keyboardType = KeyboardType.Decimal,
-            placeholder = "0.00",
-        )
-        ZhileField(
-            value = channel,
-            onValueChange = { channel = it },
-            label = "收款渠道 / 平台（选填）",
-            placeholder = "如：微信、支付宝、闲鱼",
-        )
-        ZhileDateField(
-            label = if (isPlatform) "客户付款日期" else "收款日期",
-            value = date,
-            onChange = { date = it },
-        )
-        if (isPlatform) {
-            Segmented(
-                options = listOf("平台待放款", "已放款"),
-                selected = if (released) 1 else 0,
-                onSelect = { released = it == 1; tip = null },
-            )
-            if (released) {
-                ZhileDateField(label = "实际到账日期", value = releaseDate, onChange = { releaseDate = it })
-                ZhileField(
-                    value = fee,
-                    onValueChange = { fee = it; tip = null },
-                    label = "平台手续费（元）",
-                    keyboardType = KeyboardType.Decimal,
-                    placeholder = "0",
-                    supporting = "手续费不超过客户支付金额；实际到账 = 客户支付 − 手续费",
-                )
-                if (amountCents > 0L) {
-                    Text(
-                        "实际到账 ${fmtMoney((amountCents - feeCents).coerceAtLeast(0L))}",
-                        color = Green,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Medium,
+                val fee = parseYuanToCents(feeText) ?: 0L
+                if (type == PaymentType.PLATFORM && (fee < 0L || fee > cents)) {
+                    tip = "平台手续费不能为负，也不能超过该笔收款金额"
+                } else {
+                    val d = normDateOr(date, today())
+                    onSave(
+                        PaymentRecord(
+                            id = existing?.id ?: newId(),
+                            orderId = order.id,
+                            type = type,
+                            label = label.trim().ifBlank { if (type == PaymentType.DIRECT) "货款" else "平台收款" },
+                            amountCents = cents,
+                            channel = channel.trim(),
+                            received = received,
+                            date = d,
+                            receivedDate = if (received) normDateOr(receivedDate, d) else "",
+                            platformFeeCents = if (type == PaymentType.PLATFORM) fee else 0L,
+                            note = note.trim(),
+                            createdAt = existing?.createdAt ?: nowStamp(),
+                        )
                     )
                 }
             }
-        }
-        ZhileField(
-            value = note,
-            onValueChange = { note = it },
-            label = "备注（选填）",
-            singleLine = false,
-            minLines = 2,
+        },
+    ) {
+        tip?.let { Text(it, color = Red, fontSize = 12.sp) }
+        Text("收款方式", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary)
+        Segmented(
+            options = listOf("直接收款", "平台收款"),
+            selected = if (type == PaymentType.DIRECT) 0 else 1,
+            onSelect = {
+                val nt = if (it == 0) PaymentType.DIRECT else PaymentType.PLATFORM
+                type = nt
+                if (existing == null) {
+                    if (nt == PaymentType.PLATFORM) received = false else received = true
+                }
+            },
         )
-        if (tip != null) Text(tip.orEmpty(), color = Red, fontSize = 12.sp)
+        ZhileField(
+            amountText, { amountText = it; tip = null }, "收款金额（元）",
+            singleLine = true, keyboardType = KeyboardType.Decimal,
+            supporting = "客户该笔实际支付的金额；平台收款在客户付款前不填收到",
+        )
+        ZhileField(label, { label = it }, "款项名称（选填）", placeholder = "如：定金、尾款、全款")
+        ZhileDateField(if (date.isBlank()) "收款日期" else "收款日期（客户付款日期）", date, { date = it })
+        ZhileField(channel, { channel = it }, "收款渠道（选填）", placeholder = "如：微信、支付宝、银行卡")
+        Text("到账状态", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary, modifier = Modifier.padding(top = 6.dp))
+        Segmented(
+            options = listOf(
+                if (type == PaymentType.PLATFORM) "平台已放款（已到账）" else "已到账",
+                if (type == PaymentType.PLATFORM) "平台待放款" else "未到账",
+            ),
+            selected = if (received) 0 else 1,
+            onSelect = { received = it == 0 },
+        )
+        if (received) {
+            ZhileDateField("实际到账日期", receivedDate, { receivedDate = it })
+        }
+        if (type == PaymentType.PLATFORM) {
+            ZhileField(
+                feeText, { feeText = it }, "平台手续费（元，选填）",
+                singleLine = true, keyboardType = KeyboardType.Decimal,
+                supporting = "在平台放款时扣除；仅从该笔到账金额中扣除，与平台佣金分开统计",
+            )
+        }
+        ZhileField(note, { note = it }, "备注（选填）", singleLine = false, minLines = 2)
+        Text(
+            if (type == PaymentType.PLATFORM) {
+                "平台收款：客户已付款但平台未放款时计入「平台待放款」；放款后扣除手续费计入「已到账」，两者不重复计入。"
+            } else {
+                "直接收款：按实际到账日期与金额计入「已到账」；未到账的不计入回款。"
+            },
+            fontSize = 11.sp, color = TextTertiary, lineHeight = 15.sp,
+        )
     }
 }
 
 @Composable
-private fun ReleasePaymentDialog(
-    record: PaymentRecord,
+private fun RefundDialog(
+    order: com.zhile.jizhang.data.Order,
+    existing: RefundRecord?,
     onDismiss: () -> Unit,
-    onConfirm: (PaymentRecord) -> Unit,
+    onSave: (RefundRecord) -> Unit,
 ) {
-    var date by remember { mutableStateOf(today()) }
-    var fee by remember { mutableStateOf("0") }
+    var amountText by remember { mutableStateOf(existing?.let { centsToPlain(it.amountCents) } ?: "") }
+    var date by remember { mutableStateOf(existing?.date?.ifBlank { today() } ?: today()) }
+    var channel by remember { mutableStateOf(existing?.channel ?: "") }
+    var note by remember { mutableStateOf(existing?.note ?: "") }
     var tip by remember { mutableStateOf<String?>(null) }
-    val feeCents = parseYuanToCents(fee.ifBlank { "0" }) ?: 0L
-    val net = (record.amountCents - feeCents).coerceAtLeast(0L)
 
     AppDialog(
-        title = "登记平台放款",
+        title = if (existing == null) "登记退款" else "编辑退款记录",
         onDismiss = onDismiss,
-        confirmText = "确认到账",
+        confirmText = "保存",
         onConfirm = {
-            val f = parseYuanToCents(fee.ifBlank { "0" })
-            when {
-                f == null -> tip = "手续费格式不正确"
-                f > record.amountCents -> tip = "平台手续费不能超过客户支付金额"
-                date.isBlank() -> tip = "请选择实际到账日期"
-                else -> onConfirm(
-                    record.copy(
-                        received = true,
-                        receivedDate = date,
-                        platformFeeCents = f ?: 0L,
+            val cents = parseYuanToCents(amountText)
+            if (cents == null || cents <= 0L) {
+                tip = "请输入大于 0 的退款金额"
+            } else {
+                onSave(
+                    RefundRecord(
+                        id = existing?.id ?: newId(),
+                        orderId = order.id,
+                        amountCents = cents,
+                        date = normDateOr(date, today()),
+                        channel = channel.trim(),
+                        note = note.trim(),
+                        createdAt = existing?.createdAt ?: nowStamp(),
                     )
                 )
             }
         },
     ) {
-        Text(
-            "平台待放款 ${fmtMoney(record.amountCents)}，平台打款后这笔钱才计入「已到账」。",
-            color = TextSecondary,
-            fontSize = 13.sp,
-            lineHeight = 18.sp,
-        )
-        ZhileDateField(label = "实际到账日期", value = date, onChange = { date = it })
-        ZhileField(
-            value = fee,
-            onValueChange = { fee = it; tip = null },
-            label = "平台手续费（元）",
-            keyboardType = KeyboardType.Decimal,
-            placeholder = "0",
-            supporting = "实际到账 = 客户支付 − 手续费",
-        )
-        Text("实际到账 ${fmtMoney(net)}", color = Green, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        if (tip != null) Text(tip.orEmpty(), color = Red, fontSize = 12.sp)
+        tip?.let { Text(it, color = Red, fontSize = 12.sp) }
+        Text("退款会调减订单收入与利润，货资金状态显示「已退款」，不再计入已结清利润。", fontSize = 12.sp, color = TextSecondary, lineHeight = 17.sp)
+        ZhileField(amountText, { amountText = it; tip = null }, "退款金额（元）", singleLine = true, keyboardType = KeyboardType.Decimal)
+        ZhileDateField("退款日期", date, { date = it })
+        ZhileField(channel, { channel = it }, "退款渠道（选填）", placeholder = "如：原路退回、微信")
+        ZhileField(note, { note = it }, "备注（选填）", singleLine = false, minLines = 2)
     }
 }
 
 @Composable
 private fun CostDialog(
-    orderId: String,
-    initial: CostRecord?,
+    order: com.zhile.jizhang.data.Order,
+    existing: CostRecord?,
     onDismiss: () -> Unit,
     onSave: (CostRecord) -> Unit,
 ) {
-    var name by remember { mutableStateOf(initial?.name ?: "") }
-    var amount by remember { mutableStateOf(initial?.amountCents?.let { centsToPlain(it) } ?: "") }
-    var paidIndex by remember { mutableIntStateOf(if (initial?.paid == true) 1 else 0) }
-    var payDate by remember { mutableStateOf(initial?.payDate ?: "") }
-    var note by remember { mutableStateOf(initial?.note ?: "") }
+    var name by remember { mutableStateOf(existing?.name ?: "") }
+    var amountText by remember { mutableStateOf(existing?.let { centsToPlain(it.amountCents) } ?: "") }
+    var payDate by remember { mutableStateOf(existing?.payDate?.ifBlank { today() } ?: today()) }
+    var paid by remember { mutableStateOf(existing?.paid ?: true) }
+    var note by remember { mutableStateOf(existing?.note ?: "") }
     var tip by remember { mutableStateOf<String?>(null) }
 
     AppDialog(
-        title = if (initial == null) "添加成本" else "编辑成本",
+        title = if (existing == null) "添加成本记录" else "编辑成本记录",
         onDismiss = onDismiss,
         confirmText = "保存",
         onConfirm = {
-            val c = parseYuanToCents(amount)
-            if (c == null || c <= 0L) {
-                tip = "请输入大于 0 的成本金额"
+            val cents = parseYuanToCents(amountText)
+            if (cents == null || cents < 0L) {
+                tip = "请输入正确的成本金额（不能为负）"
             } else {
                 onSave(
                     CostRecord(
-                        id = initial?.id ?: newId(),
-                        orderId = orderId,
+                        id = existing?.id ?: newId(),
+                        orderId = order.id,
                         name = name.trim().ifBlank { "成本" },
-                        amountCents = c,
-                        payDate = if (paidIndex == 1) payDate.ifBlank { today() } else payDate,
-                        paid = paidIndex == 1,
+                        amountCents = cents,
+                        payDate = normDateOr(payDate, today()),
+                        paid = paid,
                         note = note.trim(),
-                        createdAt = initial?.createdAt ?: nowStamp(),
-                        deletedAt = initial?.deletedAt ?: "",
+                        createdAt = existing?.createdAt ?: nowStamp(),
                     )
                 )
             }
         },
     ) {
-        Text(
-            "已支付成本进入实际支出统计；待支付成本不计入实际支出，付款后请标记「已支付」。",
-            color = TextTertiary,
-            fontSize = 12.sp,
-            lineHeight = 17.sp,
-        )
-        ZhileField(
-            value = name,
-            onValueChange = { name = it },
-            label = "成本名称",
-            placeholder = "如：材料费、设计工具、外包",
-        )
-        ZhileField(
-            value = amount,
-            onValueChange = { amount = it; tip = null },
-            label = "成本金额（元）",
-            keyboardType = KeyboardType.Decimal,
-            placeholder = "0.00",
-        )
-        Text("支付状态", color = TextSecondary, fontSize = 12.5.sp)
+        tip?.let { Text(it, color = Red, fontSize = 12.sp) }
+        ZhileField(name, { name = it }, "成本名称", placeholder = "如：素材、外包、软件、打样")
+        ZhileField(amountText, { amountText = it; tip = null }, "成本金额（元）", singleLine = true, keyboardType = KeyboardType.Decimal)
+        ZhileDateField("支付日期", payDate, { payDate = it })
+        Text("支付状态", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary)
         Segmented(
-            options = listOf("待支付", "已支付"),
-            selected = paidIndex,
-            onSelect = { paidIndex = it },
+            options = listOf("已支付（计入实际支出）", "待支付（不计入实际支出）"),
+            selected = if (paid) 0 else 1,
+            onSelect = { paid = it == 0 },
         )
-        ZhileDateField(
-            label = if (paidIndex == 1) "支付日期" else "预计支付日期（选填）",
-            value = payDate,
-            onChange = { payDate = it },
-            placeholder = "选填",
+        ZhileField(note, { note = it }, "备注（选填）", singleLine = false, minLines = 2)
+        Text(
+            "已支付成本计入实际支出与利润；待支付成本计入预计总成本但不计入已垫付成本。已录入成本明细后，订单的预计总成本以本明细合计为准。",
+            fontSize = 11.sp, color = TextTertiary, lineHeight = 15.sp,
         )
-        ZhileField(
-            value = note,
-            onValueChange = { note = it },
-            label = "备注（选填）",
-            singleLine = false,
-            minLines = 2,
-        )
-        if (tip != null) Text(tip.orEmpty(), color = Red, fontSize = 12.sp)
     }
 }
 
 @Composable
 private fun CommissionDialog(
-    orderId: String,
-    defaultCents: Long,
+    order: com.zhile.jizhang.data.Order,
+    existing: CommissionPayment?,
     onDismiss: () -> Unit,
     onSave: (CommissionPayment) -> Unit,
 ) {
-    var amount by remember { mutableStateOf(if (defaultCents > 0L) centsToPlain(defaultCents) else "") }
-    var payDate by remember { mutableStateOf(today()) }
-    var note by remember { mutableStateOf("") }
+    var amountText by remember { mutableStateOf(existing?.let { centsToPlain(it.amountCents) } ?: "") }
+    var payDate by remember { mutableStateOf(existing?.payDate?.ifBlank { today() } ?: today()) }
+    var note by remember { mutableStateOf(existing?.note ?: "") }
     var tip by remember { mutableStateOf<String?>(null) }
 
     AppDialog(
-        title = "登记佣金支付",
+        title = if (existing == null) "登记佣金支付" else "编辑佣金支付记录",
         onDismiss = onDismiss,
         confirmText = "保存",
         onConfirm = {
-            val c = parseYuanToCents(amount)
-            if (c == null || c <= 0L) {
-                tip = "请输入大于 0 的支付金额"
+            val cents = parseYuanToCents(amountText)
+            if (cents == null || cents <= 0L) {
+                tip = "请输入大于 0 的佣金支付金额"
             } else {
                 onSave(
                     CommissionPayment(
-                        orderId = orderId,
-                        amountCents = c,
-                        payDate = payDate.ifBlank { today() },
+                        id = existing?.id ?: newId(),
+                        orderId = order.id,
+                        amountCents = cents,
+                        payDate = normDateOr(payDate, today()),
                         note = note.trim(),
-                        createdAt = nowStamp(),
+                        createdAt = existing?.createdAt ?: nowStamp(),
                     )
                 )
             }
         },
     ) {
-        Text(
-            "记录实际支付给平台的佣金，可分多次登记；支付记录不会因修改佣金比例而被覆盖。",
-            color = TextTertiary,
-            fontSize = 12.sp,
-            lineHeight = 17.sp,
-        )
-        ZhileField(
-            value = amount,
-            onValueChange = { amount = it; tip = null },
-            label = "支付金额（元）",
-            keyboardType = KeyboardType.Decimal,
-            placeholder = "0.00",
-        )
-        ZhileDateField(label = "支付日期", value = payDate, onChange = { payDate = it })
-        ZhileField(
-            value = note,
-            onValueChange = { note = it },
-            label = "备注（选填）",
-            singleLine = false,
-            minLines = 2,
-        )
-        if (tip != null) Text(tip.orEmpty(), color = Red, fontSize = 12.sp)
+        tip?.let { Text(it, color = Red, fontSize = 12.sp) }
+        Text("这是实际向平台/公司支付佣金的记录；可以分多次支付，剩余应付 = 应计佣金 − 已付佣金（不小于 0）。修改佣金比例不会覆盖已保存的支付记录。", fontSize = 12.sp, color = TextSecondary, lineHeight = 17.sp)
+        ZhileField(amountText, { amountText = it; tip = null }, "本次支付金额（元）", singleLine = true, keyboardType = KeyboardType.Decimal)
+        ZhileDateField("支付日期", payDate, { payDate = it })
+        ZhileField(note, { note = it }, "备注（选填）", singleLine = false, minLines = 2)
     }
 }

@@ -56,20 +56,26 @@ fun OrdersScreen(
     val costs = LedgerStore.costs
     val payments = LedgerStore.payments
     val commissions = LedgerStore.commissions
+    val refunds = LedgerStore.refunds
+    val accounts = LedgerStore.accounts
     val activeProjects = remember(projects) { projects.filter { it.deletedAt.isBlank() } }
     val pIds = remember(activeProjects) { activeProjects.map { it.id }.toSet() }
+    val projectLabels = remember(activeProjects, accounts) {
+        val am = accounts.associateBy { it.id }
+        activeProjects.associate { p -> p.id to ((am[p.accountId]?.name ?: "未归属账号") + " · " + p.name) }
+    }
     val all = remember(orders, pIds) {
         orders.filter { it.deletedAt.isBlank() && it.projectId in pIds }
             .sortedByDescending { it.updatedAt.ifBlank { it.createdAt } }
     }
     var filter by remember { mutableIntStateOf(0) }
     val filters = listOf("全部", "进行中", "待回款", "待付佣金", "已结清")
-    val filtered = remember(all, filter, costs, payments, commissions) {
+    val filtered = remember(all, filter, costs, payments, commissions, refunds) {
         all.filter { o ->
-            val c = calcOrder(o, costs, payments, commissions)
+            val c = calcOrder(o, costs, payments, commissions, refunds)
             when (filter) {
                 1 -> o.bizStatus != Biz.COMPLETED && o.bizStatus != Biz.CANCELLED
-                2 -> o.bizStatus != Biz.CANCELLED && c.fund.grossReceivedCents < o.contractCents
+                2 -> o.bizStatus != Biz.CANCELLED && c.fund.customerDueCents > 0L
                 3 -> o.bizStatus != Biz.CANCELLED && c.commission.unpaidCents > 0L
                 4 -> c.countedSettled
                 else -> true
@@ -146,11 +152,11 @@ fun OrdersScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(filtered, key = { it.id }) { o ->
-                        val c = calcOrder(o, costs, payments, commissions)
+                        val c = calcOrder(o, costs, payments, commissions, refunds)
                         OrderSummaryCard(
                             order = o,
                             calc = c,
-                            projectName = projectNameOf(o.projectId, activeProjects),
+                            projectName = projectLabels[o.projectId] ?: "未知项目",
                             onClick = { onOpenOrder(o.id) },
                         )
                     }
