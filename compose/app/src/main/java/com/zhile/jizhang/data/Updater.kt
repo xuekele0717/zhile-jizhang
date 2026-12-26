@@ -168,12 +168,16 @@ object Updater {
     /**
      * 异步测速并挑最快的线路（GitHub 直链在国内常被重置），再用系统 DownloadManager 下载，
      * 下载完自动调起安装器。[onStart] 在主线程回调：true=已开始下载。
+     * [onFail] 在全部线路都失败时回到主线程，方便界面给出持久提示（Toast 在部分 ROM 上不可靠）。
      */
     fun download(
         ctx: Context,
         avail: Result.Available,
         fileName: String,
         onStart: (Boolean) -> Unit = {},
+        onFail: (String) -> Unit = { msg ->
+            Toast.makeText(ctx.applicationContext, msg, Toast.LENGTH_LONG).show()
+        },
     ) {
         val app = ctx.applicationContext
         io.execute {
@@ -181,7 +185,7 @@ object Updater {
             val first = pickDownloadUrl(avail)
             val startAt = if (first == null) 0 else candidates.indexOf(first).coerceAtLeast(0)
             val queue = candidates.drop(startAt).ifEmpty { candidates }
-            val started = if (queue.isNotEmpty()) enqueue(app, queue, fileName) else -1L
+            val started = if (queue.isNotEmpty()) enqueue(app, queue, fileName, onFail) else -1L
             main.post { onStart(started > 0) }
         }
     }
@@ -276,6 +280,7 @@ object Updater {
         ctx: Context,
         candidates: List<Pair<String, String?>>,
         fileName: String,
+        onFail: (String) -> Unit,
     ): Long {
         return try {
             val dm = ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
@@ -348,7 +353,7 @@ object Updater {
                                 c.unregisterReceiver(this)
                             } catch (_: Exception) {
                             }
-                            Toast.makeText(c, "下载失败，请检查网络后重试", Toast.LENGTH_LONG).show()
+                            main.post { onFail("下载失败，请检查网络后重试") }
                         }
                     }
                 }

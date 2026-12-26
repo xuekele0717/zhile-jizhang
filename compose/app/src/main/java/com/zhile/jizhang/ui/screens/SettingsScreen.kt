@@ -69,6 +69,8 @@ fun SettingsScreen() {
     val latest = UpdateCenter.available
     var tip by remember { mutableStateOf<String?>(null) }
     var checking by remember { mutableStateOf(false) }
+    var downloading by remember { mutableStateOf(false) }
+    var downloadMsg by remember { mutableStateOf<String?>(null) }
     var plan by remember { mutableStateOf<ImportPlan?>(null) }
     var showClear by remember { mutableStateOf(false) }
     var rateText by remember { mutableStateOf(rateEditText(LedgerStore.defaultCommissionRate)) }
@@ -126,10 +128,26 @@ fun SettingsScreen() {
     }
 
     fun downloadUpdate(a: Updater.Result.Available) {
-        tip = "正在测试下载线路，挑最快的一条…"
-        Updater.download(ctx, a, "zhile-${a.latestName}.apk") { ok ->
-            tip = if (ok) "已开始下载，完成后会自动打开安装界面" else "下载线路都连不上，请换个网络再试"
-        }
+        // 再次点击（上次失败或上一次下载没动静）时允许重新触发，避免卡死状态
+        if (downloading) return
+        downloading = true
+        downloadMsg = "正在检测下载线路，请稍候…"
+        Updater.download(
+            ctx = ctx,
+            avail = a,
+            fileName = "zhile-${a.latestName}.apk",
+            onStart = { ok ->
+                downloading = false
+                downloadMsg = if (ok) "已开始下载，完成后会自动打开安装界面；若没有弹出，请在通知栏查看进度"
+                else "下载线路都连不上，请换个网络后重试"
+                tip = downloadMsg
+            },
+            onFail = { msg ->
+                downloading = false
+                downloadMsg = msg
+                tip = msg
+            },
+        )
     }
 
     Column(
@@ -284,6 +302,15 @@ fun SettingsScreen() {
                         lineHeight = 18.sp,
                         modifier = Modifier.padding(top = 8.dp),
                     )
+                    if (downloadMsg != null) {
+                        Text(
+                            downloadMsg.orEmpty(),
+                            color = Primary,
+                            fontSize = 12.5.sp,
+                            lineHeight = 18.sp,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
                     Row(
                         Modifier.fillMaxWidth().padding(top = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -294,9 +321,10 @@ fun SettingsScreen() {
                             modifier = Modifier.weight(1f),
                         )
                         PrimaryButton(
-                            text = "下载并安装",
+                            text = if (downloading) "正在准备…" else "下载并安装",
                             onClick = { downloadUpdate(latest) },
                             modifier = Modifier.weight(1f),
+                            enabled = !downloading,
                         )
                     }
                 }
