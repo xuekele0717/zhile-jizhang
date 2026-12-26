@@ -1,5 +1,7 @@
 package com.zhile.jizhang.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -344,6 +346,30 @@ fun SettingsScreen() {
                             onClick = { downloadUpdate(latest) },
                             modifier = Modifier.weight(1f),
                             enabled = !downloading,
+                        )
+                    }
+                    if (downloadMsg?.startsWith("下载线路都连不上") == true || downloadMsg?.startsWith("下载失败") == true) {
+                        SecondaryButton(
+                            text = "用浏览器打开下载页（镜像）",
+                            onClick = {
+                                val page = "https://gh-proxy.com/https://github.com/xuekele0717/zhile-jizhang/releases/tag/v${latest.latestName}"
+                                val i = Intent(Intent.ACTION_VIEW, Uri.parse(page)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                try {
+                                    ctx.startActivity(i)
+                                } catch (e: Exception) {
+                                    val fallback = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/xuekele0717/zhile-jizhang/releases/tag/v${latest.latestName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    try { ctx.startActivity(fallback) } catch (_: Exception) {}
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        )
+                        SecondaryButton(
+                            text = "用浏览器打开下载页（GitHub）",
+                            onClick = {
+                                val i = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/xuekele0717/zhile-jizhang/releases/tag/v${latest.latestName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                try { ctx.startActivity(i) } catch (_: Exception) {}
+                            },
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                         )
                     }
                 }

@@ -88,20 +88,42 @@ object Updater {
         }
     }
 
-    private fun fetch(ctx: Context): Result {
-        val conn = (URL(API).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 12000
-            readTimeout = 15000
-            setRequestProperty("Accept", "application/vnd.github+json")
-            setRequestProperty("User-Agent", "Zhile-App")
-        }
-        try {
-            val code = conn.responseCode
-            if (code == 404) return Result.Failed("仓库还没有发布任何版本")
-            if (code != 200) return Result.Failed("服务器返回 $code")
+    /** Releases API 的候选线路：GitHub 直连 + 国内可达的镜像，逐个尝试 */
+    private val apiCandidates = listOf(
+        API,
+        "https://gh-proxy.com/$API",
+        "https://ghproxy.net/$API",
+    )
 
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
-            val json = JSONObject(body)
+    private fun fetch(ctx: Context): Result {
+        var lastErr: Exception? = null
+        var json: JSONObject? = null
+        var lastCode = 0
+        for (url in apiCandidates) {
+            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 8000
+                readTimeout = 15000
+                setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("User-Agent", "Zhile-App")
+            }
+            try {
+                val code = conn.responseCode
+                lastCode = code
+                if (code == 200) {
+                    val body = conn.inputStream.bufferedReader().use { it.readText() }
+                    json = JSONObject(body)
+                    break
+                }
+                if (code == 404) return Result.Failed("仓库还没有发布任何版本")
+            } catch (e: Exception) {
+                lastErr = e
+            } finally {
+                conn.disconnect()
+            }
+        }
+        val j = json ?: throw (lastErr ?: java.io.IOException("服务器返回 $lastCode"))
+        try {
+            val json = j
 
             // Release 的 tag 形如 v3.4；versionCode 取 tag 里数字部分，
             // 或者从 asset 名 wuji-3.4-b7.apk 的 bN 解析。
@@ -144,7 +166,6 @@ object Updater {
                 Result.UpToDate(currentVersionName(ctx))
             }
         } finally {
-            conn.disconnect()
         }
     }
 
@@ -198,9 +219,12 @@ object Updater {
         out.add("https://ghproxy.net/https://$raw" to null)
         out.add("https://ghfast.top/https://$raw" to null)
         out.add("https://ghproxy.cc/https://$raw" to null)
+        out.add("https://mirror.ghproxy.com/https://$raw" to null)
+        out.add("https://gh.llkk.cc/https://$raw" to null)
+        out.add("https://github.moeyy.xyz/https://$raw" to null)
         if (avail.apkApiUrl.isNotBlank()) out.add(avail.apkApiUrl to "application/octet-stream")
         out.add(avail.apkUrl to null)
-        return out
+        return out.distinctBy { it.first }
     }
 
     /**
@@ -246,7 +270,9 @@ object Updater {
         val maxMs = 2500L
         var conn: HttpURLConnection? = null
         try {
-            conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            val ts = System.currentTimeMillis()
+            conn = (URL("$url${if (url.contains("?")) "&" else "?"}ts=$ts").openConnection() as HttpURLConnection).apply {
+                // 部分镜像不支持 Range 且限流：先不带 Range，被拒再带 Range 试
                 connectTimeout = 4000
                 readTimeout = 4000
                 instanceFollowRedirects = true
@@ -265,7 +291,7 @@ object Updater {
                 }
             }
             val ms = ((System.nanoTime() - t0) / 1_000_000).coerceAtLeast(1)
-            return if (total >= 8 * 1024) total.toLong() * 1000 / ms else 0
+            return if (total >= 4 * 1024) total.toLong() * 1000 / ms else 0
         } catch (e: Exception) {
             return 0
         } finally {
@@ -293,7 +319,9 @@ object Updater {
             var attempt = 0
 
             fun startAttempt(i: Int): Long {
-                val (url, accept) = candidates[i]
+                val (rawUrl, accept) = candidates[i]
+                // 加时间戳参数：绕过 DownloadManager 缓存的旧失败结果（镜像会忽略未知参数）
+                val url = "$rawUrl${if (rawUrl.contains("?")) "&" else "?"}ts=${System.currentTimeMillis()}"
                 return DownloadManager.Request(Uri.parse(url))
                     .setTitle(fileName)
                     .setDescription("正在下载新版本")
