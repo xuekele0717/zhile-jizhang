@@ -35,6 +35,9 @@ object Updater {
     /** 稳定下载线路：Cloudflare R2 公开桶（不依赖 GitHub，国内可直连） */
     private const val R2 = "https://pub-a7ef12e48fc64ccca82b4da2ef957456.r2.dev/"
     private const val R2_LATEST_JSON = R2 + "latest.json"
+    /** GitHub Pages 上的静态下载页（jsDelivr 对分支有 12 小时缓存，不可靠，故不用） */
+    private const val PAGES = "https://xuekele0717.github.io/zhile-jizhang/"
+    private const val PAGES_LATEST_JSON = PAGES + "latest.json"
 
     sealed interface Result {
         /** 已是最新 */
@@ -92,11 +95,11 @@ object Updater {
         }
     }
 
-    /** 先读 R2 上的 latest.json（稳定线路，不受 GitHub 限流影响）；读不到返回 null 走 GitHub 兜底 */
-    private fun r2Result(ctx: Context): Result? {
-        val conn = (URL(R2_LATEST_JSON).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 6000
-            readTimeout = 10000
+    /** 读 R2 / GitHub Pages 上的 latest.json（稳定线路，不受 GitHub 限流影响）；读不到返回 null 走 GitHub 兜底 */
+    private fun jsonResult(ctx: Context, jsonUrl: String): Result? {
+        val conn = (URL(jsonUrl).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 5000
+            readTimeout = 8000
             setRequestProperty("User-Agent", "Zhile-App")
             setRequestProperty("Cache-Control", "no-cache")
         }
@@ -109,10 +112,11 @@ object Updater {
             if (code <= cur) return Result.UpToDate(currentVersionName(ctx))
             val name = j.optString("versionName", "?").ifBlank { "?" }
             val apk = j.optString("apk", "").ifBlank { "zhile-latest.apk" }
+            val baseUrl = jsonUrl.substring(0, jsonUrl.lastIndexOf('/') + 1)
             return Result.Available(
                 latestName = name,
                 latestCode = code,
-                apkUrl = R2 + apk,
+                apkUrl = baseUrl + apk,
                 apkApiUrl = "",
                 notes = j.optString("notes", "").ifBlank { "优化与修复" },
                 sizeMb = j.optDouble("sizeMb", 0.0),
@@ -130,9 +134,11 @@ object Updater {
     )
 
     private fun fetch(ctx: Context): Result {
-        try {
-            r2Result(ctx)?.let { return it }
-        } catch (_: Exception) {
+        for (url in listOf(R2_LATEST_JSON, PAGES_LATEST_JSON)) {
+            try {
+                jsonResult(ctx, url)?.let { return it }
+            } catch (_: Exception) {
+            }
         }
         var lastErr: Exception? = null
         var json: JSONObject? = null
@@ -251,15 +257,12 @@ object Updater {
 
     /** 所有可尝试的下载线路，按「镜像优先、GitHub 直链兜底」排序。 */
     private fun downloadCandidates(avail: Result.Available): List<Pair<String, String?>> {
-        if (avail.apkUrl.startsWith(R2)) {
+        if (avail.apkUrl.startsWith(R2) || avail.apkUrl.startsWith(PAGES)) {
             val out = ArrayList<Pair<String, String?>>()
-            out.add(avail.apkUrl to null) // R2 最新包（稳定线路）
             val ver = "zhile-${avail.latestName}-b${avail.latestCode}.apk"
+            out.add(R2 + "zhile-latest.apk" to null) // R2 最新包（稳定线路）
             out.add(R2 + ver to null) // R2 版本包
-            out.add("https://cdn.jsdelivr.net/gh/$OWNER/$REPO@gh-pages/zhile-latest.apk" to null)
-            out.add("https://gcore.jsdelivr.net/gh/$OWNER/$REPO@gh-pages/zhile-latest.apk" to null)
-            out.add("https://testingcf.jsdelivr.net/gh/$OWNER/$REPO@gh-pages/zhile-latest.apk" to null)
-            out.add("https://$OWNER.github.io/$REPO/zhile-latest.apk" to null)
+            out.add(PAGES + "zhile-latest.apk" to null) // GitHub Pages 兜底
             val gh = "https://github.com/$OWNER/$REPO/releases/download/v${avail.latestName}/$ver"
             out.add("https://gh-proxy.com/$gh" to null)
             out.add("https://ghproxy.net/$gh" to null)
