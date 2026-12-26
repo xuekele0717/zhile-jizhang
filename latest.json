@@ -1,7 +1,7 @@
 {
-  "versionCode": 22,
-  "versionName": "3.2.16",
+  "versionCode": 24,
+  "versionName": "3.2.18",
   "apk": "zhile-latest.apk",
-  "notes": "首页与列表显示店铺；店铺详情直接看订单；订单详情除基本信息/一键复制外默认收起；已完成自动回款、已交付记平台待放款",
+  "notes": "修复店铺订单串单与孤儿运营成本；修复 App 内更新下载未启动的问题",
   "sizeMb": 12.59
 }
