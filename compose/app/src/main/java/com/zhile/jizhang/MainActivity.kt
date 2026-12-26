@@ -145,7 +145,6 @@ private fun ZhileApp() {
                 when (tab) {
                     0 -> HomeScreen(
                         onOpenOrder = { push(Dest.OrderDetail(it)) },
-                        onOpenCashFlow = { push(Dest.CashFlow) },
                         onGoTab = { idx ->
                             if (idx == 2) {
                                 ordersFilter = 0
@@ -154,6 +153,14 @@ private fun ZhileApp() {
                             goTab(idx)
                         },
                         onOpenOrdersFilter = { openOrders(it) },
+                        onOpenAccount = { push(Dest.AccountDetail(it)) },
+                        onAddProject = {
+                            if (LedgerStore.activeAccounts().isEmpty()) {
+                                push(Dest.AccountEdit(null))
+                            } else {
+                                push(Dest.ProjectEdit(null))
+                            }
+                        },
                     )
 
                     1 -> ProjectsScreen(

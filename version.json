@@ -1,6 +1,6 @@
 {
-  "versionCode": 8,
-  "versionName": "3.2.2",
+  "versionCode": 9,
+  "versionName": "3.2.3",
   "apk": "zhile-latest.apk",
-  "notes": "知乐记账 3.2.2：修复点击下载没反应、无状态提示的问题。"
+  "notes": "知乐记账 3.2.3：更新检查改得更稳——启动时没连上 GitHub 不再锁住 6 小时，进设置即可重新查。"
 }
