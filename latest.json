@@ -1,1 +1,1 @@
-{"versionCode": 28, "versionName": "3.2.22", "apk": "zhile-latest.apk", "notes": "修复旧店铺无法进入编辑页；店铺卡片新增改头像/编辑直达按钮", "sizeMb": 12.6}
+{"versionCode": 29, "versionName": "3.2.23", "apk": "zhile-latest.apk", "notes": "修复头像选图读取失败：改用系统照片选择器、后台读取+三重解码兼容HEIC/云端图；含下载实时进度条", "sizeMb": 12.62}
