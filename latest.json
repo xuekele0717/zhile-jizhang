@@ -1,1 +1,1 @@
-{"versionCode": 41, "versionName": "3.2.35", "apk": "zhile-3.2.35-b41.apk", "jsdelivrCommit": "7148a1f66e5ca7685695dafc046cb4717d13b333", "notes": "修正利润公式（扣全部成本，60成本利润正确算24）；业务进度增加第6步付佣金；已完成未付佣金显示结佣按钮与待付佣金；佣金状态徽章文案明确；同时含b40更新线路修复", "sizeMb": 12.62}
+{"versionCode": 42, "versionName": "3.2.36", "apk": "zhile-3.2.36-b42.apk", "jsdelivrCommit": "10932183433dc09359075f1b0d22cfd64ab93ab2", "notes": "接入国内2MB/s高速镜像主力通道+测速自动选最快线+慢速熔断多线程并发续传，下载大幅提速", "sizeMb": 12.63, "sizeBytes": 13246053, "sha256": "899ec334e45879328171fd82fdefe1e36a24e95e83650c1aa8b5fb2bf031ba66"}
