@@ -1,6 +1,6 @@
 {
-  "versionCode": 6,
-  "versionName": "3.2.0",
+  "versionCode": 7,
+  "versionName": "3.2.1",
   "apk": "zhile-latest.apk",
-  "notes": "知乐记账 3.2 更新：修复版本升级检查与 APK 下载线路（下载失败自动切换镜像重试），与 3.1 功能一致。"
+  "notes": "知乐记账 3.2.1：首页本月净利主卡与新建订单入口改版，利润数据更醒目。" 
 }
