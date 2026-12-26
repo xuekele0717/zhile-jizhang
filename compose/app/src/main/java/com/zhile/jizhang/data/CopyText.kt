@@ -98,6 +98,18 @@ fun buildRequirementText(order: Order): String {
     }
 }
 
+/** 课设确认需求单模板（空白，直接复制发给顾客填写） */
+const val REQUIREMENT_TEMPLATE_HEADER = "【课设确认需求单】"
+const val REQUIREMENT_TEMPLATE_BODY = """1.学校+专业：
+2.题目：
+3.什么时候交：
+4.要做什么：
+5.软件+版本：
+6.老师特别要求：
+7.任务书和格式模板（附件）
+8.交付内容：
+①②③"""
+
 /** 自动生成的课设确认需求单：只从这一单自己的信息按固定规律拼出来 */
 fun buildAutoRequirementText(order: Order, project: Project?): String {
     val raw = listOf(project?.name, project?.category, order.name, order.category, order.id).joinToString(" ")
@@ -122,7 +134,7 @@ fun buildAutoRequirementText(order: Order, project: Project?): String {
         else -> "无"
     }
     return buildString {
-        append("【课设确认需求单】")
+        append(REQUIREMENT_TEMPLATE_HEADER)
         append("\n1.学校+专业：${schoolMajor.ifBlank { "无" }}")
         append("\n2.题目：${title.ifBlank { "无" }}")
         append("\n3.什么时候交：${deadline.ifBlank { "无" }}")
@@ -133,6 +145,9 @@ fun buildAutoRequirementText(order: Order, project: Project?): String {
         append("\n8.交付内容：$content")
     }
 }
+
+/** 空白课设确认需求单（模板），直接复制给顾客填写 */
+fun buildTemplateRequirementText(): String = REQUIREMENT_TEMPLATE_HEADER + "\n" + REQUIREMENT_TEMPLATE_BODY
 
 /** 把用户粘贴的需求单文本规范成 1~8 行（方便再次复制与编辑） */
 fun normalizeRequirementText(text: String): String {

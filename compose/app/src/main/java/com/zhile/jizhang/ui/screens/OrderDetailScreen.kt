@@ -82,6 +82,7 @@ import com.zhile.jizhang.data.ShotStore
 import com.zhile.jizhang.data.buildDispatchText
 import com.zhile.jizhang.data.buildAutoRequirementText
 import com.zhile.jizhang.data.buildRequirementText
+import com.zhile.jizhang.data.buildTemplateRequirementText
 import com.zhile.jizhang.data.loadShotBitmap
 import com.zhile.jizhang.data.normalizeRequirementText
 import com.zhile.jizhang.data.calcOrder
@@ -402,6 +403,14 @@ fun OrderDetailScreen(
             ) {
                 SecondaryButton("复制派单文案", { copyDispatch() }, Modifier.weight(1f))
                 SecondaryButton("复制课设需求单", { copyRequirement() }, Modifier.weight(1f))
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                SecondaryButton("复制需求单模板", {
+                    copyToClipboard(buildTemplateRequirementText(), "已复制需求单模板")
+                }, Modifier.weight(1f))
             }
             Text(
                 "派单文案按订单自动生成（序号、群名、专业、交付时间、成本、总款、归属），群名可在订单编辑里改；课设需求单为 1~8 条固定格式，点「复制课设需求单」时如未填写会先弹出填写。",

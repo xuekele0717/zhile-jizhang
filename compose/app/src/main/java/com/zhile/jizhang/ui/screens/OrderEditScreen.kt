@@ -379,8 +379,8 @@ fun OrderEditScreen(
             ZhileField(
                 requirement, { requirement = it }, "课设确认需求单（选填）",
                 singleLine = false, minLines = 4,
-                placeholder = "1.学校+专业：\n2.题目：\n3.什么时候交：\n4.要做什么：\n5.软件+版本：\n6.老师特别要求：\n7.任务书和格式模板：\n8.交付内容：",
-                supporting = "每行写「序号.项目：内容」，留空的项目复制时显示「无」；可直接粘贴整段需求单",
+                placeholder = "【课设确认需求单】\n1.学校+专业：\n2.题目：\n3.什么时候交：\n4.要做什么：\n5.软件+版本：\n6.老师特别要求：\n7.任务书和格式模板（附件）\n8.交付内容：\n①②③",
+                supporting = "可直接粘贴顾客发来的整段需求单（含【课设确认需求单】标题），保存后会按 1~8 条整理",
             )
         }
 
