@@ -80,6 +80,7 @@ import com.zhile.jizhang.data.RefundRecord
 import com.zhile.jizhang.data.Shot
 import com.zhile.jizhang.data.ShotStore
 import com.zhile.jizhang.data.buildDispatchText
+import com.zhile.jizhang.data.buildAutoRequirementText
 import com.zhile.jizhang.data.buildRequirementText
 import com.zhile.jizhang.data.loadShotBitmap
 import com.zhile.jizhang.data.normalizeRequirementText
@@ -230,9 +231,14 @@ fun OrderDetailScreen(
     var previewShot by remember { mutableStateOf<Shot?>(null) }
     var copyDialog by remember { mutableStateOf<String?>(null) }
     var editRequirement by remember { mutableStateOf(false) }
+    var reqSheet by remember { mutableStateOf(false) }
 
     fun dispatchText() = buildDispatchText(LedgerStore.orderById(orderId) ?: order, project, account)
-    fun requirementText() = buildRequirementText(LedgerStore.orderById(orderId) ?: order)
+    fun requirementText(): String {
+        val cur = LedgerStore.orderById(orderId) ?: order
+        return if (cur.requirement.isNotBlank()) buildRequirementText(cur) else buildAutoRequirementText(cur, project)
+    }
+    fun requirementSaved(): Boolean = (LedgerStore.orderById(orderId) ?: order).requirement.isNotBlank()
 
     fun copyDispatch() {
         val cur = LedgerStore.orderById(orderId) ?: return
@@ -246,13 +252,10 @@ fun OrderDetailScreen(
 
     fun copyRequirement() {
         val cur = LedgerStore.orderById(orderId) ?: return
-        if (cur.requirement.isBlank()) {
-            editRequirement = true
-            return
-        }
-        val text = buildRequirementText(cur)
+        val saved = cur.requirement.isNotBlank()
+        val text = if (saved) buildRequirementText(cur) else buildAutoRequirementText(cur, project)
         copyToClipboard(text, "已复制课设需求单")
-        copyDialog = text
+        reqSheet = true
     }
 
     fun advance() {
@@ -753,7 +756,28 @@ fun OrderDetailScreen(
             text = text,
             onDismiss = { copyDialog = null },
             onCopy = { copyToClipboard(text, "已复制到剪贴板") },
-            onEdit = if (text.startsWith("【课设确认需求单】")) ({ copyDialog = null; editRequirement = true }) else null,
+            onEdit = null,
+        )
+    }
+    if (reqSheet) {
+        RequirementChoiceDialog(
+            saved = requirementSaved(),
+            text = requirementText(),
+            onDismiss = { reqSheet = false },
+            onAuto = {
+                val cur = LedgerStore.orderById(orderId) ?: return@RequirementChoiceDialog
+                val full = buildAutoRequirementText(cur, project)
+                copyToClipboard(full, "已自动生成并复制")
+                reqSheet = false
+            },
+            onSaved = {
+                val cur = LedgerStore.orderById(orderId) ?: return@RequirementChoiceDialog
+                if (cur.requirement.isBlank()) return@RequirementChoiceDialog
+                val full = buildRequirementText(cur)
+                copyToClipboard(full, "已复制已保存的需求单")
+                reqSheet = false
+            },
+            onEdit = { reqSheet = false; editRequirement = true },
         )
     }
     if (editRequirement) {
@@ -899,6 +923,51 @@ private fun CopyDialog(
                         }
                         PrimaryButton("再复制一次", onCopy, Modifier.weight(1f))
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RequirementChoiceDialog(
+    saved: Boolean,
+    text: String,
+    onDismiss: () -> Unit,
+    onAuto: () -> Unit,
+    onSaved: () -> Unit,
+    onEdit: () -> Unit,
+) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(
+            Modifier.fillMaxSize().imePadding().padding(horizontal = 20.dp, vertical = 32.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(shape = RoundedCornerShape(20.dp), color = CardBg) {
+                Column(Modifier.fillMaxWidth().padding(20.dp)) {
+                    Text("复制课设需求单", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(10.dp))
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 260.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(SoftBg)
+                            .verticalScroll(rememberScrollState())
+                            .padding(12.dp),
+                    ) {
+                        Text(text, color = TextPrimary, fontSize = 13.sp, lineHeight = 20.sp)
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    if (saved) {
+                        PrimaryButton("用已保存的需求单", onSaved, Modifier.fillMaxWidth())
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    SecondaryButton("自动生成一份", onAuto, Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(8.dp))
+                    SecondaryButton("自己编辑需求单", onEdit, Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(8.dp))
+                    SecondaryButton("关闭", onDismiss, Modifier.fillMaxWidth())
                 }
             }
         }

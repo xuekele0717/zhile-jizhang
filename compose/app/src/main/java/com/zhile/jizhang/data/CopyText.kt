@@ -98,6 +98,43 @@ fun buildRequirementText(order: Order): String {
     }
 }
 
+/** 自动生成的课设确认需求单：从订单信息（项目类别/学校/题目/交付时间/价格等）拼一份，缺的写「无」 */
+fun buildAutoRequirementText(order: Order, project: Project?): String {
+    val raw = listOf(project?.category, project?.name, order.category, order.id).joinToString(" ")
+    val major = Regex("[\\u4e00-\\u9fa5]{2,8}(工程|设计|学|专业)").find(raw)?.value.orEmpty()
+    val school = Regex("[\\u4e00-\\u9fa5]{2,10}(大学|学院)").find(raw)?.value.orEmpty()
+    val schoolMajor = listOf(school, major).filter { it.isNotBlank() }.joinToString(" ")
+    val category = order.category.ifBlank { project?.category.orEmpty() }.trim()
+    val title = project?.name?.takeIf { it.isNotBlank() }?.removePrefix(project.code)
+        ?.trim()?.takeIf { it.isNotBlank() && it != category }
+        ?: listOf(schoolMajor, category).filter { it.isNotBlank() }.joinToString(" ")
+    val deadline = formatDispatchDeadline(order.deliveredAt).replace("前", "")
+    val requirement = when {
+        category.contains("机械") -> "机械设计大作业（$title）"
+        category.contains("土木") || category.contains("结构") -> "土木工程课程设计（$title）"
+        category.isNotBlank() -> "${category}课程设计（$title）"
+        else -> "无"
+    }
+    val software = when {
+        category.contains("机械") -> "SolidWorks 建模出图 + PPT 说明"
+        category.contains("土木") || category.contains("结构") -> "AutoCAD / PKPM 出图 + 计算书"
+        category.contains("数媒") -> "按题目要求的软件出成品 + 说明"
+        else -> "无"
+    }
+    val taskbook = "未说明具体格式时按老师模板/通用格式出图和说明"
+    return buildString {
+        append("【课设确认需求单】")
+        append("\n1.学校+专业：${schoolMajor.ifBlank { "无" }}")
+        append("\n2.题目：${title.ifBlank { "无" }}")
+        append("\n3.什么时候交：${deadline.ifBlank { "无" }}")
+        append("\n4.要做什么：$requirement")
+        append("\n5.软件+版本：$software")
+        append("\n6.老师特别要求：无")
+        append("\n7.任务书和格式模板：$taskbook")
+        append("\n8.交付内容：${if (category.isNotBlank()) "$category 相关图纸与说明文档" else "无"}")
+    }
+}
+
 /** 把用户粘贴的需求单文本规范成 1~8 行（方便再次复制与编辑） */
 fun normalizeRequirementText(text: String): String {
     val map = HashMap<Int, String>()
