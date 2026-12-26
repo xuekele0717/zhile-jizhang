@@ -1,7 +1,7 @@
 {
-  "versionCode": 25,
-  "versionName": "3.2.19",
+  "versionCode": 26,
+  "versionName": "3.2.20",
   "apk": "zhile-latest.apk",
-  "notes": "修复 App 内下载不启动；新增各店铺补单去向核对与手动并入，不再自动改补单归属",
+  "notes": "我的页调整：更新入口移到外观设置下方，去掉个人资料，默认佣金比例收起；修复 App 内更新下载",
   "sizeMb": 12.59
 }
