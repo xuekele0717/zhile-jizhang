@@ -44,6 +44,7 @@ import com.zhile.jizhang.ui.theme.HyperIconButton
 import com.zhile.jizhang.ui.theme.HyperSectionTitle
 import com.zhile.jizhang.ui.theme.MetricCell
 import com.zhile.jizhang.ui.theme.Primary
+import com.zhile.jizhang.ui.theme.PrimarySoft
 import com.zhile.jizhang.ui.theme.PrimaryButton
 import com.zhile.jizhang.ui.theme.Red
 import com.zhile.jizhang.ui.theme.TextPrimary
@@ -111,23 +112,23 @@ fun HomeScreen(
                 .padding(horizontal = 16.dp)
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
-                .background(CardBg)
-                .padding(horizontal = 18.dp, vertical = 16.dp),
+                .background(PrimarySoft)
+                .padding(horizontal = 20.dp, vertical = 20.dp),
         ) {
-            Text("本月净赚", color = TextSecondary, fontSize = 12.sp)
+            Text("本月净赚", color = Primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Text(
                 fmtMoney(calc.monthBusinessProfitCents),
                 color = profitColor(calc.monthBusinessProfitCents),
-                fontSize = 38.sp,
-                lineHeight = 46.sp,
+                fontSize = 42.sp,
+                lineHeight = 50.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 4.dp),
             )
             Text(
-                "订单利润 − 账号运营成本",
-                color = TextTertiary,
+                "订单利润扣除账号运营成本",
+                color = TextSecondary,
                 fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -151,6 +152,12 @@ fun HomeScreen(
                 )
             }
         }
+
+        PrimaryButton(
+            "＋ 新建订单",
+            { onGoTab(2) },
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        )
 
         // 把需要用户采取行动的事项放在利润之后，其他资金细节由现金流水承接。
         HyperSectionTitle("需要跟进", actionText = "现金流水", onAction = onOpenCashFlow)
