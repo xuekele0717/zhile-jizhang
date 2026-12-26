@@ -2,6 +2,7 @@ package com.zhile.jizhang.ui.screens
 
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +24,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Search
@@ -50,7 +50,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zhile.jizhang.data.Biz
-import com.zhile.jizhang.data.CommissionStatus
 import com.zhile.jizhang.data.LedgerStore
 import com.zhile.jizhang.data.Order
 import com.zhile.jizhang.data.OrderCalc
@@ -58,22 +57,27 @@ import com.zhile.jizhang.data.calcOrder
 import com.zhile.jizhang.data.fmtMoney
 import com.zhile.jizhang.data.normDateOr
 import com.zhile.jizhang.data.today
-import com.zhile.jizhang.ui.theme.BizChip
+import com.zhile.jizhang.ui.theme.Amber
+import com.zhile.jizhang.ui.theme.AmberSoft
 import com.zhile.jizhang.ui.theme.CardBg
-import com.zhile.jizhang.ui.theme.CommissionChip
+import com.zhile.jizhang.ui.theme.DividerLine
 import com.zhile.jizhang.ui.theme.EmptyState
-import com.zhile.jizhang.ui.theme.FundChip
 import com.zhile.jizhang.ui.theme.Green
+import com.zhile.jizhang.ui.theme.GreenSoft
 import com.zhile.jizhang.ui.theme.HyperTopBar
+import com.zhile.jizhang.ui.theme.MetricHeroCard
+import com.zhile.jizhang.ui.theme.OrderCardA
 import com.zhile.jizhang.ui.theme.Primary
 import com.zhile.jizhang.ui.theme.PrimaryButton
 import com.zhile.jizhang.ui.theme.PrimarySoft
 import com.zhile.jizhang.ui.theme.QuickSheet
-import com.zhile.jizhang.ui.theme.Red
+import com.zhile.jizhang.ui.theme.SoftBg
 import com.zhile.jizhang.ui.theme.TextPrimary
 import com.zhile.jizhang.ui.theme.TextSecondary
 import com.zhile.jizhang.ui.theme.TextTertiary
 import com.zhile.jizhang.ui.theme.ZhileDateField
+import com.zhile.jizhang.ui.theme.profitInk
+import com.zhile.jizhang.ui.theme.shortOrderCode
 
 private val ORDER_FILTERS = listOf("全部", "进行中", "待交付", "待回款", "平台待放款", "待付佣金", "已结清", "已完成")
 
@@ -95,8 +99,6 @@ private fun nextBizOf(status: String): String? = when (status) {
     Biz.DELIVERED -> Biz.COMPLETED
     else -> null
 }
-
-private fun profitTone(v: Long): Color = if (v >= 0L) Green else Red
 
 @Composable
 fun OrdersScreen(
@@ -182,10 +184,12 @@ fun OrdersScreen(
         ) {
             ORDER_FILTERS.forEachIndexed { i, f ->
                 val sel = filter == i
+                val shape = RoundedCornerShape(50)
                 Box(
                     Modifier
-                        .clip(RoundedCornerShape(50))
+                        .clip(shape)
                         .background(if (sel) PrimarySoft else CardBg)
+                        .border(1.dp, if (sel) Primary.copy(alpha = 0.25f) else DividerLine, shape)
                         .clickable { filter = i }
                         .padding(horizontal = 14.dp, vertical = 7.dp),
                 ) {
@@ -240,9 +244,24 @@ fun OrdersScreen(
             else -> {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
+                    contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    item(key = "summary") {
+                        val totalProfit = filtered.sumOf { (_, c) -> if (c.countedSettled) c.settledProfitCents else c.estimatedProfitCents }
+                        val totalReceivable = filtered.sumOf { it.second.fund.customerDueCents }
+                        val totalCommissionUnpaid = filtered.sumOf { it.second.commission.unpaidCents }
+                        MetricHeroCard(
+                            title = "${ORDER_FILTERS[filter]}订单 · 利润合计",
+                            amountText = fmtMoney(totalProfit),
+                            subtitle = "${filtered.size} 笔订单 · 含预计与已结清利润",
+                            stats = listOf(
+                                Triple("合同总额", fmtMoney(filtered.sumOf { it.first.contractCents }), Color.White),
+                                Triple("待回款", fmtMoney(totalReceivable), Color(0xFFFCD34D)),
+                                Triple("待付佣金", fmtMoney(totalCommissionUnpaid), Color(0xFFFCD34D)),
+                            ),
+                        )
+                    }
                     items(filtered, key = { it.first.id }) { (o, c) ->
                         OrderListCard(
                             order = o,
@@ -250,6 +269,7 @@ fun OrdersScreen(
                             projectLine = projectLabels[o.projectId] ?: "未知项目",
                             onOpen = { onOpenOrder(o.id) },
                             onAdvance = if (nextBizOf(o.bizStatus) != null) ({ advance(o) }) else null,
+                            modifier = Modifier.padding(horizontal = 16.dp),
                         )
                     }
                 }
@@ -295,9 +315,10 @@ private fun OrderSearchBox(
     Row(
         modifier
             .fillMaxWidth()
-            .height(42.dp)
+            .height(44.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(CardBg)
+            .border(1.dp, DividerLine, RoundedCornerShape(12.dp))
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -350,101 +371,45 @@ private fun OrderListCard(
     projectLine: String,
     onOpen: () -> Unit,
     onAdvance: (() -> Unit)?,
+    modifier: Modifier = Modifier,
 ) {
     val settled = calc.countedSettled
     val profit = if (settled) calc.settledProfitCents else calc.estimatedProfitCents
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(CardBg)
-            .clickable(onClick = onOpen)
-            .padding(horizontal = 16.dp, vertical = 13.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                order.name.ifBlank { "未命名订单" },
-                color = TextPrimary,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                fmtMoney(order.contractCents),
-                color = TextPrimary,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-            )
-        }
-        Spacer(Modifier.height(3.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                order.id,
-                color = TextTertiary,
-                fontSize = 11.5.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (order.customer.isNotBlank()) {
-                Spacer(Modifier.width(8.dp))
-                Text(order.customer, color = TextSecondary, fontSize = 12.sp, maxLines = 1)
-            }
-        }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            projectLine,
-            color = TextSecondary,
-            fontSize = 12.5.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(Modifier.height(10.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Row(
-                Modifier
-                    .clip(RoundedCornerShape(50))
-                    .then(if (onAdvance != null) Modifier.clickable(onClick = onAdvance) else Modifier),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BizChip(order.bizStatus)
-                if (onAdvance != null) {
-                    Icon(
-                        Icons.Outlined.ChevronRight,
-                        contentDescription = "推进状态",
-                        tint = TextSecondary,
-                        modifier = Modifier
-                            .padding(start = 1.dp)
-                            .size(14.dp),
-                    )
-                }
-            }
-            Spacer(Modifier.width(6.dp))
-            FundChip(calc.fund.status)
-            if (calc.commission.status != CommissionStatus.NONE) {
-                Spacer(Modifier.width(6.dp))
-                CommissionChip(calc.commission.status)
-            }
-            Spacer(Modifier.weight(1f))
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    if (settled) "已结清利润" else "预计利润",
-                    color = TextTertiary,
-                    fontSize = 10.5.sp,
-                    maxLines = 1,
-                )
-                Text(
-                    fmtMoney(profit),
-                    color = profitTone(profit),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                )
-            }
-        }
+    val (statusText, statusFg, statusBg) = when {
+        order.bizStatus == Biz.CANCELLED -> Triple("已取消", TextSecondary, SoftBg)
+        settled -> Triple("已结清", Green, GreenSoft)
+        order.bizStatus == Biz.TO_DELIVER -> Triple("待交付", Amber, AmberSoft)
+        calc.commission.unpaidCents > 0L && order.bizStatus == Biz.DELIVERED -> Triple("待付佣金", Amber, AmberSoft)
+        order.bizStatus == Biz.DELIVERED -> Triple(Biz.label(order.bizStatus), Primary, PrimarySoft)
+        else -> Triple(Biz.label(order.bizStatus), TextSecondary, SoftBg)
     }
+    val subLine = listOfNotNull(
+        shortOrderCode(order.id).ifBlank { order.id },
+        order.customer.takeIf { it.isNotBlank() },
+        projectLine,
+    ).joinToString(" · ")
+    val nextBiz = nextBizOf(order.bizStatus)
+    val actionLabel = when (nextBiz) {
+        Biz.MAKING -> "开始制作"
+        Biz.TO_DELIVER -> "转待交付"
+        Biz.DELIVERED -> "确认交付"
+        Biz.COMPLETED -> "标记完成"
+        else -> "详情"
+    }
+    OrderCardA(
+        title = order.name.ifBlank { "未命名订单" },
+        statusText = statusText,
+        statusFg = statusFg,
+        statusBg = statusBg,
+        subLine = subLine,
+        costLine = "合同 ${fmtMoney(order.contractCents)} · 成本 ${fmtMoney(calc.cost.expectedCents)} · 佣 ${fmtMoney(calc.commission.dueCents)}",
+        profitLabel = if (settled) "已结清利润" else "预计利润",
+        profitText = fmtMoney(profit),
+        profitColor = profitInk(profit),
+        actionText = actionLabel,
+        actionFilled = nextBiz == Biz.DELIVERED,
+        onActionClick = if (nextBiz != null) onAdvance else onOpen,
+        onClick = onOpen,
+        modifier = modifier,
+    )
 }

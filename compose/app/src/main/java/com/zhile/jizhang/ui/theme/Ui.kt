@@ -112,27 +112,27 @@ data class ZhilePalette(
     val onPrimary: Color = Color.White,
 )
 
-// HyperOS 风格配色：浅色为主 + 深色模式
+// Mercury 金融工具风格配色：靛蓝主色 + 深藏青主卡 + 干净分组，浅色与深色即时切换
 val THEMES: List<ZhilePalette> = listOf(
     ZhilePalette(
         key = "light", name = "浅色", isDark = false,
-        bgTop = Color(0xFFF5F6F8), bg = Color(0xFFF5F6F8), cardBg = Color(0xFFFFFFFF),
-        primary = Color(0xFF3478F6), primaryDark = Color(0xFF2A63D4), primarySoft = Color(0xFFEAF2FF),
-        textPrimary = Color(0xFF202534), textSecondary = Color(0xFF8A91A0), textTertiary = Color(0xFFA8AEBB),
-        dividerLine = Color(0xFFECEEF2), softBg = Color(0xFFF1F3F6),
-        green = Color(0xFF19A477), greenSoft = Color(0xFFE6F6F0),
-        red = Color(0xFFE46B65), redSoft = Color(0xFFFCECEB),
-        amber = Color(0xFFC98410), amberSoft = Color(0xFFFDF3E3),
+        bgTop = Color(0xFFF7F8FB), bg = Color(0xFFF7F8FB), cardBg = Color(0xFFFFFFFF),
+        primary = Color(0xFF4F46E5), primaryDark = Color(0xFF4338CA), primarySoft = Color(0xFFE8E7FB),
+        textPrimary = Color(0xFF191927), textSecondary = Color(0xFF6E6D85), textTertiary = Color(0xFF85839A),
+        dividerLine = Color(0xFFEBEAF3), softBg = Color(0xFFF1F1F8),
+        green = Color(0xFF147A52), greenSoft = Color(0xFFE2F4EB),
+        red = Color(0xFFC33D4B), redSoft = Color(0xFFFCE8EA),
+        amber = Color(0xFF94600D), amberSoft = Color(0xFFFAF0D8),
     ),
     ZhilePalette(
         key = "dark", name = "深色", isDark = true,
-        bgTop = Color(0xFF0E0F12), bg = Color(0xFF0E0F12), cardBg = Color(0xFF17191D),
-        primary = Color(0xFF5B93FF), primaryDark = Color(0xFF3D79E8), primarySoft = Color(0xFF1F2B42),
-        textPrimary = Color(0xFFF0F2F5), textSecondary = Color(0xFF8A91A0), textTertiary = Color(0xFF6A7080),
-        dividerLine = Color(0xFF24272D), softBg = Color(0xFF1E2127),
-        green = Color(0xFF35C08C), greenSoft = Color(0xFF143026),
-        red = Color(0xFFFF7A73), redSoft = Color(0xFF3A1F1E),
-        amber = Color(0xFFE9B45C), amberSoft = Color(0xFF3A2C14),
+        bgTop = Color(0xFF0D0D13), bg = Color(0xFF0D0D13), cardBg = Color(0xFF171720),
+        primary = Color(0xFF9EA6FF), primaryDark = Color(0xFFB9BFFF), primarySoft = Color(0xFF292A47),
+        textPrimary = Color(0xFFF2F1F8), textSecondary = Color(0xFFA09EB5), textTertiary = Color(0xFF807E95),
+        dividerLine = Color(0xFF252532), softBg = Color(0xFF20202C),
+        green = Color(0xFF4ADE9C), greenSoft = Color(0xFF173327),
+        red = Color(0xFFFF8B94), redSoft = Color(0xFF3A2024),
+        amber = Color(0xFFF2C15C), amberSoft = Color(0xFF382D17),
     ),
 )
 
@@ -156,6 +156,8 @@ val RedSoft: Color get() = paletteState.redSoft
 val Amber: Color get() = paletteState.amber
 val AmberSoft: Color get() = paletteState.amberSoft
 val OnPrimaryColor: Color get() = paletteState.onPrimary
+/** Mercury 店铺/分组浅紫灰底（浅色微紫灰，深色略亮于页面底） */
+val ListTintBg: Color get() = if (paletteState.isDark) Color(0xFF1A1A25) else Color(0xFFEEEDF6)
 
 /** 全局主题仓库：当前主题、切换与持久化 */
 object ZhileThemeStore {
@@ -832,12 +834,19 @@ fun ZhileBottomBar(current: Int, onSelect: (Int) -> Unit, badgeOnSettings: Boole
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    Box {
+                    Box(
+                        Modifier
+                            .width(48.dp)
+                            .height(30.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(if (sel) PrimarySoft else Color.Transparent),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         Icon(
                             icon,
                             contentDescription = label,
                             tint = if (sel) Primary else TextTertiary,
-                            modifier = Modifier.size(23.dp),
+                            modifier = Modifier.size(22.dp),
                         )
                         if (index == 4 && badgeOnSettings && !sel) {
                             Box(

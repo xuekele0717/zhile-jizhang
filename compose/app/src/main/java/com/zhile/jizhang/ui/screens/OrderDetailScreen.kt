@@ -42,11 +42,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.Assignment
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -60,6 +63,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -100,7 +104,7 @@ import com.zhile.jizhang.data.validDate
 import com.zhile.jizhang.ui.theme.ActionSheet
 import com.zhile.jizhang.ui.theme.Amber
 import com.zhile.jizhang.ui.theme.AmberSoft
-import com.zhile.jizhang.ui.theme.BizChip
+import com.zhile.jizhang.ui.theme.CardA
 import com.zhile.jizhang.ui.theme.CardBg
 import com.zhile.jizhang.ui.theme.CommissionChip
 import com.zhile.jizhang.ui.theme.ConfirmDialog
@@ -111,12 +115,10 @@ import com.zhile.jizhang.ui.theme.FundChip
 import com.zhile.jizhang.ui.theme.Green
 import com.zhile.jizhang.ui.theme.GreenSoft
 import com.zhile.jizhang.ui.theme.HyperDivider
-import com.zhile.jizhang.ui.theme.HyperGroup
 import com.zhile.jizhang.ui.theme.HyperIconButton
-import com.zhile.jizhang.ui.theme.HyperRow
-import com.zhile.jizhang.ui.theme.HyperSectionTitle
 import com.zhile.jizhang.ui.theme.HyperTopBar
 import com.zhile.jizhang.ui.theme.LinkText
+import com.zhile.jizhang.ui.theme.MetricHeroCard
 import com.zhile.jizhang.ui.theme.OnPrimaryColor
 import com.zhile.jizhang.ui.theme.Primary
 import com.zhile.jizhang.ui.theme.PrimaryButton
@@ -192,6 +194,7 @@ fun OrderDetailScreen(
 
     var infoOpen by rememberSaveable(order.id) { mutableStateOf(false) }
     var shootOpen by rememberSaveable(order.id) { mutableStateOf(false) }
+    var copyOpen by rememberSaveable(order.id) { mutableStateOf(true) }
     var fundsOpen by rememberSaveable(order.id) { mutableStateOf(true) }
     var costsOpen by rememberSaveable(order.id) { mutableStateOf(true) }
     var commOpen by rememberSaveable(order.id) { mutableStateOf(true) }
@@ -310,7 +313,7 @@ fun OrderDetailScreen(
     ) {
         HyperTopBar(
             title = order.name,
-            subtitle = "${order.id} · $projectLine",
+            subtitle = projectLine,
             onBack = onBack,
             actions = {
                 HyperIconButton(Icons.Outlined.Edit, "编辑订单", onEdit, background = SoftBg)
@@ -319,80 +322,147 @@ fun OrderDetailScreen(
             },
         )
 
+        val heroSettled = calc.countedSettled
+        val pendingDue = calc.fund.customerDueCents + calc.fund.platformPendingCents
+        MetricHeroCard(
+            title = when {
+                heroSettled -> "已结清利润"
+                order.bizStatus == Biz.CANCELLED -> "订单利润（已取消）"
+                else -> "预计利润"
+            },
+            amountText = fmtMoney(if (heroSettled) calc.settledProfitCents else calc.estimatedProfitCents),
+            subtitle = "编号 ${order.id} · 合同 ${fmtMoney(order.contractCents)}",
+            stats = listOf(
+                Triple("合同额", fmtMoney(order.contractCents), Color.White),
+                Triple("已回款", fmtMoney(calc.fund.netReceivedCents), Color(0xFF6EE7B7)),
+                if (pendingDue > 0L) {
+                    Triple("待回款", fmtMoney(pendingDue), Color(0xFFFCD34D))
+                } else {
+                    Triple("成本合计", fmtMoney(calc.cost.expectedCents), Color(0xFFFCD34D))
+                },
+            ),
+            modifier = Modifier.padding(top = 4.dp),
+            trailing = {
+                val canAdvance = order.bizStatus != Biz.CANCELLED &&
+                    Biz.progress.indexOf(order.bizStatus) < Biz.progress.lastIndex
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.White.copy(alpha = 0.14f))
+                        .then(if (canAdvance) Modifier.clickable { proceed() } else Modifier)
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                ) {
+                    Text(
+                        Biz.label(order.bizStatus),
+                        color = Color.White,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                    )
+                }
+            },
+        )
+
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(50))
-                    .then(
-                        if (order.bizStatus != Biz.CANCELLED && Biz.progress.indexOf(order.bizStatus) < Biz.progress.lastIndex) {
-                            Modifier.clickable { proceed() }
-                        } else {
-                            Modifier
-                        },
-                    ),
-            ) {
-                BizChip(order.bizStatus)
-            }
             FundChip(calc.fund.status)
             if (calc.commission.status != CommissionStatus.NONE) CommissionChip(calc.commission.status)
-            Spacer(Modifier.weight(1f))
             if (order.category.isNotBlank()) {
-                Text(order.category, color = TextSecondary, fontSize = 12.sp)
+                StatusChip(order.category, TextSecondary, SoftBg)
             }
         }
 
-        HyperSectionTitle("业务进度")
-        HyperGroup(Modifier.padding(horizontal = 16.dp)) {
-            Column(Modifier.padding(14.dp)) {
-                if (order.bizStatus == Biz.CANCELLED) {
+        CardA(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            padding = 16.dp,
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .size(26.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(PrimarySoft),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Outlined.Check,
+                        contentDescription = null,
+                        tint = Primary,
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "业务进度",
+                    color = TextPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                val curIdx = Biz.progress.indexOf(order.bizStatus)
+                if (curIdx >= 0) {
                     Text(
-                        "订单已取消，不再计入利润与待办，可在右上角「更多」里恢复。",
-                        color = Red,
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp,
+                        "第 ${curIdx + 1} / ${Biz.progress.size} 步",
+                        color = TextSecondary,
+                        fontSize = 12.sp,
+                    )
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            if (order.bizStatus == Biz.CANCELLED) {
+                Text(
+                    "订单已取消，不再计入利润与待办，可在右上角「更多」里恢复。",
+                    color = Red,
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                )
+            } else {
+                BizProgressRow(order.bizStatus)
+                Spacer(Modifier.height(14.dp))
+                val idx = Biz.progress.indexOf(order.bizStatus)
+                val next = Biz.progress.getOrNull(idx + 1)
+                if (next != null) {
+                    PrimaryButton(
+                        text = "推进到「${Biz.label(next)}」",
+                        onClick = { proceed() },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        "点击即可推进并自动保存；回退、直接完成、退款、取消等操作在右上角「更多」里。",
+                        color = TextTertiary,
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.sp,
+                        modifier = Modifier.padding(top = 8.dp),
                     )
                 } else {
-                    BizProgressRow(order.bizStatus)
-                    Spacer(Modifier.height(14.dp))
-                    val idx = Biz.progress.indexOf(order.bizStatus)
-                    val next = Biz.progress.getOrNull(idx + 1)
-                    if (next != null) {
-                        PrimaryButton(
-                            text = "推进到「${Biz.label(next)}」",
-                            onClick = { proceed() },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Text(
-                            "点击即可推进并自动保存；回退、直接完成、退款、取消等操作在右上角「更多」里。",
-                            color = TextTertiary,
-                            fontSize = 11.5.sp,
-                            lineHeight = 16.sp,
-                            modifier = Modifier.padding(top = 8.dp),
-                        )
-                    } else {
-                        Row(
-                            Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Outlined.Check, contentDescription = null, tint = Green, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text("订单已完成", color = Green, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        }
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Outlined.Check, contentDescription = null, tint = Green, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("订单已完成", color = Green, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
         }
 
-        Spacer(Modifier.height(4.dp))
-
-        DetailSection("基本信息", expanded = infoOpen, onToggle = { infoOpen = !infoOpen }) {
+        DetailSection(
+            title = "基本信息",
+            icon = Icons.Outlined.Assignment,
+            tag = if (order.category.isNotBlank()) order.category else null,
+            expanded = infoOpen,
+            onToggle = { infoOpen = !infoOpen },
+        ) {
             KV("订单编号", order.id)
             KV(
                 "所属项目",
@@ -409,9 +479,10 @@ fun OrderDetailScreen(
 
         DetailSection(
             title = "一键复制",
-            tag = "需求单模板 · 空白确认单 · 派单文案",
-            expanded = true,
-            onToggle = {},
+            icon = Icons.Outlined.ReceiptLong,
+            tag = "模板 · 确认单 · 派单",
+            expanded = copyOpen,
+            onToggle = { copyOpen = !copyOpen },
         ) {
             CopyTemplateRow("需求单模板", templateText) {
                 editingName = "需求单模板"; editingText = templateText
@@ -424,14 +495,15 @@ fun OrderDetailScreen(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                SecondaryButton("复制派单文案", { copyDispatch() }, Modifier.weight(1f))
-                SecondaryButton("复制课设需求单", { copyRequirement() }, Modifier.weight(1f))
+                SecondaryButton("复制派单文案", { copyDispatch() }, Modifier.weight(1f), compact = true)
+                SecondaryButton("复制课设需求单", { copyRequirement() }, Modifier.weight(1f), compact = true)
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
         }
 
         DetailSection(
             title = "订单截图",
+            icon = Icons.Outlined.Assignment,
             tag = if (shots.isEmpty()) "未上传" else "${shots.size} 张",
             expanded = shootOpen,
             onToggle = { shootOpen = !shootOpen },
@@ -440,7 +512,7 @@ fun OrderDetailScreen(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                SecondaryButton("上传截图", { pickShot.launch("image/*") }, Modifier.weight(1f))
+                SecondaryButton("上传截图", { pickShot.launch("image/*") }, Modifier.weight(1f), compact = true)
                 if (shots.isNotEmpty()) {
                     SecondaryButton(
                         "清空",
@@ -450,6 +522,7 @@ fun OrderDetailScreen(
                             toast("已清空截图")
                         },
                         Modifier.weight(0.5f),
+                        compact = true,
                     )
                 }
             }
@@ -479,6 +552,7 @@ fun OrderDetailScreen(
 
         DetailSection(
             title = "收入与回款",
+            icon = Icons.Outlined.Payments,
             tag = "已到账 ${fmtMoney(calc.fund.netReceivedCents)}",
             expanded = fundsOpen,
             onToggle = { fundsOpen = !fundsOpen },
@@ -495,33 +569,36 @@ fun OrderDetailScreen(
             if (payments.isEmpty()) {
                 HintRow("还没有收款记录，点击右上「添加收款」登记定金、尾款或平台收款。")
             } else {
-                payments
-                    .sortedWith(compareBy({ it.date }, { it.createdAt }))
-                    .forEach { p ->
-                        val canRelease = p.type == PaymentType.PLATFORM && !p.received
-                        PaymentRow(
-                            p = p,
-                            onClick = { editingPayment = p },
-                            onRelease = if (canRelease) ({
-                                LedgerStore.updatePayment(p.copy(received = true, receivedDate = today()))
-                                toast("已登记放款，款项计入已到账")
-                            }) else null,
-                        )
-                        HyperDivider(startIndent = 16.dp)
-                    }
+                val sortedPayments = payments.sortedWith(compareBy({ it.date }, { it.createdAt }))
+                sortedPayments.forEachIndexed { index, p ->
+                    val canRelease = p.type == PaymentType.PLATFORM && !p.received
+                    PaymentRow(
+                        p = p,
+                        onClick = { editingPayment = p },
+                        onRelease = if (canRelease) ({
+                            LedgerStore.updatePayment(p.copy(received = true, receivedDate = today()))
+                            toast("已登记放款，款项计入已到账")
+                        }) else null,
+                    )
+                    if (index < sortedPayments.lastIndex) HyperDivider(startIndent = 16.dp)
+                }
             }
 
+            SubHeader("退款记录", "登记退款", { refundSheet = true })
             if (refunds.isNotEmpty()) {
-                SubHeader("退款记录", "登记退款", { refundSheet = true })
-                refunds.sortedByDescending { it.date }.forEach { r ->
+                val sortedRefunds = refunds.sortedByDescending { it.date }
+                sortedRefunds.forEachIndexed { index, r ->
                     RefundRow(r, onClick = { editingRefund = r })
-                    HyperDivider(startIndent = 16.dp)
+                    if (index < sortedRefunds.lastIndex) HyperDivider(startIndent = 16.dp)
                 }
+            } else {
+                HintRow("暂无退款记录，如需退款可点右上「登记退款」。")
             }
         }
 
         DetailSection(
             title = "订单成本",
+            icon = Icons.Outlined.AccountBalanceWallet,
             tag = "已支付 ${fmtMoney(calc.cost.paidCents)}",
             expanded = costsOpen,
             onToggle = { costsOpen = !costsOpen },
@@ -534,30 +611,30 @@ fun OrderDetailScreen(
             if (costs.isEmpty()) {
                 HintRow("还没有成本记录，按订单预计成本计算；添加记录后按记录合计。")
             } else {
-                costs
-                    .sortedBy { it.payDate.ifBlank { it.createdAt } }
-                    .forEach { c ->
-                        CostRow(
-                            c = c,
-                            onClick = { editingCost = c },
-                            onTogglePaid = {
-                                val nowPaid = !c.paid
-                                LedgerStore.updateCost(
-                                    c.copy(
-                                        paid = nowPaid,
-                                        payDate = if (nowPaid && c.payDate.isBlank()) today() else c.payDate,
-                                    ),
-                                )
-                                toast(if (nowPaid) "已标记为已支付" else "已标记为待支付")
-                            },
-                        )
-                        HyperDivider(startIndent = 16.dp)
-                    }
+                val sortedCosts = costs.sortedBy { it.payDate.ifBlank { it.createdAt } }
+                sortedCosts.forEachIndexed { index, c ->
+                    CostRow(
+                        c = c,
+                        onClick = { editingCost = c },
+                        onTogglePaid = {
+                            val nowPaid = !c.paid
+                            LedgerStore.updateCost(
+                                c.copy(
+                                    paid = nowPaid,
+                                    payDate = if (nowPaid && c.payDate.isBlank()) today() else c.payDate,
+                                ),
+                            )
+                            toast(if (nowPaid) "已标记为已支付" else "已标记为待支付")
+                        },
+                    )
+                    if (index < sortedCosts.lastIndex) HyperDivider(startIndent = 16.dp)
+                }
             }
         }
 
         DetailSection(
             title = "佣金记录",
+            icon = Icons.Outlined.AccountBalanceWallet,
             tag = if (calc.commission.unpaidCents > 0) "待付 ${fmtMoney(calc.commission.unpaidCents)}" else if (calc.commission.dueCents > 0) "已付清" else "无需支付",
             expanded = commOpen,
             onToggle = { commOpen = !commOpen },
@@ -580,24 +657,48 @@ fun OrderDetailScreen(
                 )
             }
 
-            SubHeader("佣金支付记录")
+            SubHeader("佣金支付记录", "记佣金", { commissionSheet = true })
             if (commissions.isEmpty()) {
                 HintRow(if (calc.commission.dueCents > 0) "还没有佣金支付记录" else "本单无需支付佣金")
             } else {
-                commissions.sortedByDescending { it.payDate }.forEach { c ->
-                    HyperRow(
-                        title = "佣金支付",
-                        subtitle = listOf(c.payDate, c.note).filter { it.isNotBlank() }.joinToString(" · "),
-                        value = fmtMoney(c.amountCents),
-                        onClick = { editingCommission = c },
-                        showDivider = true,
-                    )
+                val sortedComm = commissions.sortedByDescending { it.payDate }
+                sortedComm.forEachIndexed { index, c ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { editingCommission = c }
+                            .padding(horizontal = 16.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("佣金支付", color = TextPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+                            val sub = listOf(c.payDate, c.note).filter { it.isNotBlank() }.joinToString(" · ")
+                            if (sub.isNotBlank()) {
+                                Text(
+                                    sub,
+                                    color = TextSecondary,
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp,
+                                    modifier = Modifier.padding(top = 3.dp),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            fmtMoney(c.amountCents),
+                            color = TextPrimary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    if (index < sortedComm.lastIndex) HyperDivider(startIndent = 16.dp)
                 }
             }
         }
 
         DetailSection(
             title = "利润统计",
+            icon = Icons.Outlined.ReceiptLong,
             tag = when {
                 calc.countedSettled -> "已计入已结清"
                 calc.active -> "未结清"
@@ -1085,23 +1186,37 @@ private fun BizProgressRow(current: String) {
     }
 }
 
-/** 可折叠分区：标题行 + 展开/收起 */
+/** 可折叠分区：CardA 卡片容器 + 图标小方块标题行 + 展开/收起 */
 @Composable
 private fun DetailSection(
     title: String,
     expanded: Boolean,
     onToggle: () -> Unit,
     tag: String? = null,
+    icon: ImageVector? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    HyperGroup(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+    CardA(modifier = Modifier.padding(horizontal = 16.dp).padding(top = 12.dp)) {
         Row(
             Modifier
                 .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
                 .clickable(onClick = onToggle)
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (icon != null) {
+                Box(
+                    Modifier
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(PrimarySoft),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(icon, contentDescription = null, tint = Primary, modifier = Modifier.size(16.dp))
+                }
+                Spacer(Modifier.width(10.dp))
+            }
             Text(
                 title,
                 color = TextPrimary,
@@ -1110,7 +1225,7 @@ private fun DetailSection(
                 modifier = Modifier.weight(1f),
             )
             if (!tag.isNullOrBlank()) {
-                Text(tag, color = TextSecondary, fontSize = 12.5.sp)
+                Text(tag, color = TextSecondary, fontSize = 12.sp, maxLines = 1)
                 Spacer(Modifier.width(6.dp))
             }
             Icon(
@@ -1121,8 +1236,8 @@ private fun DetailSection(
             )
         }
         if (expanded) {
-            HyperDivider(startIndent = 16.dp)
-            content()
+            HyperDivider(startIndent = if (icon != null) 54.dp else 16.dp)
+            Column(Modifier.padding(bottom = 8.dp), content = content)
         }
     }
 }
@@ -1193,8 +1308,8 @@ private fun SubHeader(title: String, action: String? = null, onAction: (() -> Un
         Text(
             title,
             color = TextSecondary,
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.Medium,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
             modifier = Modifier.weight(1f),
         )
         if (action != null && onAction != null) {
@@ -1240,7 +1355,12 @@ private fun PaymentRow(p: PaymentRecord, onClick: () -> Unit, onRelease: (() -> 
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f),
             )
-            Text(fmtMoney(p.amountCents), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                fmtMoney(p.amountCents),
+                color = if (p.type == PaymentType.DIRECT || p.received) Green else TextPrimary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
         }
         Row(
             Modifier.padding(top = 4.dp),

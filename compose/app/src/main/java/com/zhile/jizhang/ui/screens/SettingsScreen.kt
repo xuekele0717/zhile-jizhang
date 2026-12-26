@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -43,17 +42,15 @@ import com.zhile.jizhang.data.fmtRate
 import com.zhile.jizhang.data.rateEditText
 import com.zhile.jizhang.data.today
 import com.zhile.jizhang.ui.theme.AppDialog
+import com.zhile.jizhang.ui.theme.Bg
+import com.zhile.jizhang.ui.theme.CardA
 import com.zhile.jizhang.ui.theme.ConfirmDialog
-import com.zhile.jizhang.ui.theme.DividerLine
-import com.zhile.jizhang.ui.theme.HyperGroup
-import com.zhile.jizhang.ui.theme.HyperRow
-import com.zhile.jizhang.ui.theme.HyperSectionTitle
-import com.zhile.jizhang.ui.theme.HyperTopBar
+import com.zhile.jizhang.ui.theme.HyperDivider
+import com.zhile.jizhang.ui.theme.PageHeader
 import com.zhile.jizhang.ui.theme.Primary
 import com.zhile.jizhang.ui.theme.PrimaryButton
 import com.zhile.jizhang.ui.theme.PrimarySoft
 import com.zhile.jizhang.ui.theme.Red
-import com.zhile.jizhang.ui.theme.ScreenPadding
 import com.zhile.jizhang.ui.theme.SecondaryButton
 import com.zhile.jizhang.ui.theme.TextPrimary
 import com.zhile.jizhang.ui.theme.TextSecondary
@@ -158,246 +155,253 @@ fun SettingsScreen() {
     Column(
         Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(ScreenPadding),
+            .background(Bg)
+            .verticalScroll(rememberScrollState()),
     ) {
-        HyperTopBar(title = "我的", subtitle = "本地账本与设置")
-        Spacer(Modifier.padding(top = 2.dp))
-
-        if (tip != null) {
-            HyperGroup(Modifier.padding(bottom = 4.dp)) {
-                Text(
-                    tip.orEmpty(),
-                    color = Primary,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                )
-            }
-        }
-
-        HyperSectionTitle("个人资料")
-        HyperGroup {
-            Row(
-                Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(PrimarySoft),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("知", color = Primary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                }
-                Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text("知乐记账", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        PageHeader(title = "我的", subtitle = "本地账本与设置")
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            if (tip != null) {
+                CardA(padding = 14.dp) {
                     Text(
-                        "个人本地账本 · 数据只保存在这台手机",
-                        color = TextSecondary,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                }
-            }
-        }
-
-        HyperSectionTitle("外观设置")
-        HyperGroup(Modifier.padding(bottom = 2.dp)) {
-            val curKey = ZhileThemeStore.current().key
-            THEMES.forEach { t ->
-                ThemeOptionRow(
-                    theme = t,
-                    selected = curKey == t.key,
-                    onClick = { ZhileThemeStore.setTheme(ctx, t.key) },
-                )
-            }
-            Text(
-                "选择后立即生效；深色模式夜间使用更护眼。",
-                fontSize = 12.sp,
-                lineHeight = 17.sp,
-                color = TextSecondary,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-            )
-        }
-
-        HyperSectionTitle("默认佣金比例")
-        HyperGroup {
-            Column(Modifier.padding(16.dp)) {
-                ZhileField(
-                    value = rateText,
-                    onValueChange = { rateText = it; rateTip = null },
-                    label = "新建项目时的默认佣金比例（%）",
-                    placeholder = "40",
-                    keyboardType = KeyboardType.Decimal,
-                    trailing = "%",
-                    supporting = "目前默认 ${fmtRate(LedgerStore.defaultCommissionRate)}%；只带入之后新建的项目，不会改动已有项目和订单。",
-                )
-                if (rateTip != null) {
-                    Text(rateTip.orEmpty(), color = Red, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
-                }
-                Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.End) {
-                    PrimaryButton(
-                        text = "保存默认比例",
-                        compact = true,
-                        onClick = {
-                            val r = rateText.trim().toDoubleOrNull()
-                            if (r == null || r < 0.0 || r > 100.0) {
-                                rateTip = "佣金比例需在 0–100 之间"
-                            } else {
-                                LedgerStore.updateDefaultCommissionRate(r)
-                                rateText = rateEditText(r)
-                                rateTip = null
-                                tip = "新项目的默认佣金比例已保存为 ${fmtRate(r)}%"
-                            }
-                        },
-                    )
-                }
-            }
-        }
-
-        HyperSectionTitle("数据备份与恢复")
-        HyperGroup {
-            HyperRow(
-                title = "导出账本",
-                subtitle = "导出 JSON 备份：项目、订单、账号、回款、成本、佣金、运营费用与历史流水",
-                value = "导出",
-                valueColor = Primary,
-                onClick = { createDoc.launch("知乐记账-账本-${today()}.json") },
-                showDivider = true,
-            )
-            HyperRow(
-                title = "导入账本",
-                subtitle = "从备份恢复或合并数据，同一订单重复会跳过，不删除现有数据",
-                value = "导入",
-                valueColor = Primary,
-                onClick = { openDoc.launch(arrayOf("application/json", "text/*", "*/*")) },
-                showDivider = true,
-            )
-            HyperRow(
-                title = "修复账号数据",
-                subtitle = if (orphan) "发现项目/订单还在但有效账号不见了，点这里补回" else "项目与订单都有归属账号，无需修复",
-                value = if (orphan) "修复" else "正常",
-                valueColor = if (orphan) Red else TextTertiary,
-                onClick = { showRepair = orphan },
-                showDivider = true,
-            )
-            HyperRow(
-                title = "重排项目名称",
-                subtitle = "按「项目编号-日期-类别」统一项目名称，如 ZLNN-P4-2026.12.25-机械设计",
-                value = "重排",
-                valueColor = Primary,
-                onClick = { showRename = true },
-                showDivider = true,
-            )
-            HyperRow(
-                title = "清空全部数据",
-                subtitle = "清空本机账本；建议先导出备份",
-                value = "清空",
-                valueColor = Red,
-                onClick = { showClear = true },
-            )
-        }
-
-        HyperSectionTitle("关于知乐记账")
-        if (latest != null) {
-            HyperGroup(Modifier.padding(bottom = 10.dp)) {
-                Column(Modifier.padding(16.dp)) {
-                    Text(
-                        "发现新版本 v${latest.latestName}",
-                        color = TextPrimary,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        "当前 v$versionName · 安装包约 ${"%.1f".format(latest.sizeMb)} MB",
-                        color = TextSecondary,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(top = 3.dp),
-                    )
-                    Text(
-                        latest.notes,
-                        color = TextSecondary,
-                        fontSize = 12.5.sp,
+                        tip.orEmpty(),
+                        color = Primary,
+                        fontSize = 13.sp,
                         lineHeight = 18.sp,
-                        modifier = Modifier.padding(top = 8.dp),
                     )
-                    if (downloadMsg != null) {
+                }
+            }
+
+            Column {
+                Text("个人资料", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary, modifier = Modifier.padding(start = 2.dp, bottom = 8.dp))
+                CardA(padding = 16.dp) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(PrimarySoft),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("知", color = Primary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Text("知乐记账", color = TextPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "个人本地账本 · 数据只保存在这台手机",
+                                color = TextSecondary,
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            Column {
+                Text("外观设置", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary, modifier = Modifier.padding(start = 2.dp, bottom = 8.dp))
+                CardA {
+                    Column(Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
+                        val curKey = ZhileThemeStore.current().key
+                        THEMES.forEach { t ->
+                            ThemeOptionRow(
+                                theme = t,
+                                selected = curKey == t.key,
+                                onClick = { ZhileThemeStore.setTheme(ctx, t.key) },
+                            )
+                        }
+                    }
+                    Text(
+                        "选择后立即生效；深色模式夜间使用更护眼。",
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        color = TextSecondary,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    )
+                }
+            }
+
+            Column {
+                Text("默认佣金比例", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary, modifier = Modifier.padding(start = 2.dp, bottom = 8.dp))
+                CardA(padding = 16.dp) {
+                    ZhileField(
+                        value = rateText,
+                        onValueChange = { rateText = it; rateTip = null },
+                        label = "新建项目时的默认佣金比例（%）",
+                        placeholder = "40",
+                        keyboardType = KeyboardType.Decimal,
+                        trailing = "%",
+                        supporting = "目前默认 ${fmtRate(LedgerStore.defaultCommissionRate)}%；只带入之后新建的项目，不会改动已有项目和订单。",
+                    )
+                    if (rateTip != null) {
+                        Text(rateTip.orEmpty(), color = Red, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                    }
+                    Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.End) {
+                        PrimaryButton(
+                            text = "保存默认比例",
+                            compact = true,
+                            onClick = {
+                                val r = rateText.trim().toDoubleOrNull()
+                                if (r == null || r < 0.0 || r > 100.0) {
+                                    rateTip = "佣金比例需在 0–100 之间"
+                                } else {
+                                    LedgerStore.updateDefaultCommissionRate(r)
+                                    rateText = rateEditText(r)
+                                    rateTip = null
+                                    tip = "新项目的默认佣金比例已保存为 ${fmtRate(r)}%"
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+
+            Column {
+                Text("数据备份与恢复", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary, modifier = Modifier.padding(start = 2.dp, bottom = 8.dp))
+                CardA {
+                    SettingRow(
+                        title = "导出账本",
+                        subtitle = "导出 JSON 备份：项目、订单、账号、回款、成本、佣金、运营费用与历史流水",
+                        value = "导出",
+                        onClick = { createDoc.launch("知乐记账-账本-${today()}.json") },
+                        showDivider = true,
+                    )
+                    SettingRow(
+                        title = "导入账本",
+                        subtitle = "从备份恢复或合并数据，同一订单重复会跳过，不删除现有数据",
+                        value = "导入",
+                        onClick = { openDoc.launch(arrayOf("application/json", "text/*", "*/*")) },
+                        showDivider = true,
+                    )
+                    SettingRow(
+                        title = "修复账号数据",
+                        subtitle = if (orphan) "发现项目/订单还在但有效账号不见了，点这里补回" else "项目与订单都有归属账号，无需修复",
+                        value = if (orphan) "修复" else "正常",
+                        onClick = { showRepair = orphan },
+                        showDivider = true,
+                    )
+                    SettingRow(
+                        title = "重排项目名称",
+                        subtitle = "按「项目编号-日期-类别」统一项目名称，如 ZLNN-P4-2026.12.25-机械设计",
+                        value = "重排",
+                        onClick = { showRename = true },
+                        showDivider = true,
+                    )
+                    SettingRow(
+                        title = "清空全部数据",
+                        subtitle = "清空本机账本；建议先导出备份",
+                        value = "清空",
+                        onClick = { showClear = true },
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("关于知乐记账", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary, modifier = Modifier.padding(start = 2.dp))
+                if (latest != null) {
+                    CardA(padding = 16.dp) {
                         Text(
-                            downloadMsg.orEmpty(),
-                            color = Primary,
+                            "发现新版本 v${latest.latestName}",
+                            color = TextPrimary,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            "当前 v$versionName · 安装包约 ${"%.1f".format(latest.sizeMb)} MB",
+                            color = TextSecondary,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(top = 3.dp),
+                        )
+                        Text(
+                            latest.notes,
+                            color = TextSecondary,
                             fontSize = 12.5.sp,
                             lineHeight = 18.sp,
                             modifier = Modifier.padding(top = 8.dp),
                         )
-                    }
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        SecondaryButton(
-                            text = "稍后",
-                            onClick = { UpdateCenter.update(Updater.Result.UpToDate(versionName)) },
-                            modifier = Modifier.weight(1f),
-                        )
-                        PrimaryButton(
-                            text = if (downloading) "正在准备…" else "下载并安装",
-                            onClick = { downloadUpdate(latest) },
-                            modifier = Modifier.weight(1f),
-                            enabled = !downloading,
-                        )
-                    }
-                    if (downloadMsg?.startsWith("下载线路都连不上") == true || downloadMsg?.startsWith("下载失败") == true) {
-                        SecondaryButton(
-                            text = "用浏览器打开下载页",
-                            onClick = {
-                                val page = "https://pub-a7ef12e48fc64ccca82b4da2ef957456.r2.dev/index.html"
-                                val i = Intent(Intent.ACTION_VIEW, Uri.parse(page)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                try {
-                                    ctx.startActivity(i)
-                                } catch (e: Exception) {
-                                    val fallback = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/xuekele0717/zhile-jizhang/releases/tag/v${latest.latestName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    try { ctx.startActivity(fallback) } catch (_: Exception) {}
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        )
-                        SecondaryButton(
-                            text = "用浏览器打开下载页（GitHub）",
-                            onClick = {
-                                val i = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/xuekele0717/zhile-jizhang/releases/tag/v${latest.latestName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                try { ctx.startActivity(i) } catch (_: Exception) {}
-                            },
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        )
+                        if (downloadMsg != null) {
+                            Text(
+                                downloadMsg.orEmpty(),
+                                color = Primary,
+                                fontSize = 12.5.sp,
+                                lineHeight = 18.sp,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                        }
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            SecondaryButton(
+                                text = "稍后",
+                                onClick = { UpdateCenter.update(Updater.Result.UpToDate(versionName)) },
+                                modifier = Modifier.weight(1f),
+                            )
+                            PrimaryButton(
+                                text = if (downloading) "正在准备…" else "下载并安装",
+                                onClick = { downloadUpdate(latest) },
+                                modifier = Modifier.weight(1f),
+                                enabled = !downloading,
+                            )
+                        }
+                        if (downloadMsg?.startsWith("下载线路都连不上") == true || downloadMsg?.startsWith("下载失败") == true) {
+                            SecondaryButton(
+                                text = "用浏览器打开下载页",
+                                onClick = {
+                                    val page = "https://pub-a7ef12e48fc64ccca82b4da2ef957456.r2.dev/index.html"
+                                    val i = Intent(Intent.ACTION_VIEW, Uri.parse(page)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    try {
+                                        ctx.startActivity(i)
+                                    } catch (e: Exception) {
+                                        val fallback = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/xuekele0717/zhile-jizhang/releases/tag/v${latest.latestName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        try { ctx.startActivity(fallback) } catch (_: Exception) {}
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            )
+                            SecondaryButton(
+                                text = "用浏览器打开下载页（GitHub）",
+                                onClick = {
+                                    val i = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/xuekele0717/zhile-jizhang/releases/tag/v${latest.latestName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    try { ctx.startActivity(i) } catch (_: Exception) {}
+                                },
+                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            )
+                        }
                     }
                 }
+                CardA {
+                    SettingRow(
+                        title = "版本信息",
+                        value = "知乐记账 v$versionName",
+                        showDivider = true,
+                    )
+                    SettingRow(
+                        title = "检查更新",
+                        subtitle = if (latest != null) "当前 v$versionName，最新 v${latest.latestName}"
+                        else "从 GitHub Release 检查新版本",
+                        value = if (checking) "检查中…" else "检查",
+                        onClick = { if (!checking) checkUpdate() },
+                    )
+                }
             }
-        }
-        HyperGroup {
-            HyperRow(
-                title = "版本信息",
-                value = "知乐记账 v$versionName",
-                showDivider = true,
-            )
-            HyperRow(
-                title = "检查更新",
-                subtitle = if (latest != null) "当前 v$versionName，最新 v${latest.latestName}"
-                else "从 GitHub Release 检查新版本",
-                value = if (checking) "检查中…" else "检查",
-                valueColor = Primary,
-                onClick = { if (!checking) checkUpdate() },
+
+            Text(
+                "本地存储：所有账本数据只保存在这台手机的应用私有目录，不会自动上传到网络。卸载应用或清除应用数据会丢失账本，换机前请先导出备份。",
+                color = TextTertiary,
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+                modifier = Modifier.padding(horizontal = 2.dp, vertical = 4.dp),
             )
         }
-        Text(
-            "本地存储：所有账本数据只保存在这台手机的应用私有目录，不会自动上传到网络。卸载应用或清除应用数据会丢失账本，换机前请先导出备份。",
-            color = TextTertiary,
-            fontSize = 12.sp,
-            lineHeight = 17.sp,
-            modifier = Modifier.padding(horizontal = 2.dp, vertical = 14.dp),
-        )
-        Spacer(Modifier.padding(bottom = 20.dp))
     }
 
     val pending = plan
@@ -502,14 +506,20 @@ private fun ThemeOptionRow(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
+    val shape = RoundedCornerShape(12.dp)
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 2.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .padding(horizontal = 4.dp, vertical = 3.dp)
+            .clip(shape)
             .background(if (selected) PrimarySoft else Color.Transparent)
+            .border(
+                width = if (selected) 1.5.dp else 1.dp,
+                color = if (selected) Primary else Color.Transparent,
+                shape = shape,
+            )
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -517,27 +527,79 @@ private fun ThemeOptionRow(
                 .size(30.dp)
                 .clip(CircleShape)
                 .background(theme.bg)
-                .border(1.dp, DividerLine, CircleShape),
+                .border(1.dp, theme.dividerLine, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Box(
                 Modifier
-                    .size(12.dp)
+                    .size(20.dp)
                     .clip(CircleShape)
-                    .background(theme.primary)
-            )
+                    .background(theme.cardBg)
+                    .border(0.7.dp, theme.dividerLine, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(theme.primary),
+                )
+            }
         }
-        Column(Modifier.weight(1f).padding(start = 10.dp)) {
-            Text(theme.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(theme.name, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
             Text(
                 if (theme.isDark) "深色模式" else "浅色模式",
-                fontSize = 11.sp,
-                color = TextTertiary,
-                modifier = Modifier.padding(top = 1.dp),
+                fontSize = 12.sp,
+                color = TextSecondary,
+                modifier = Modifier.padding(top = 2.dp),
             )
         }
         if (selected) {
-            Text("使用中", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Primary)
+            Text("使用中", fontSize = 12.sp, color = TextSecondary, modifier = Modifier.padding(start = 8.dp))
         }
+    }
+}
+
+@Composable
+private fun SettingRow(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    value: String? = null,
+    valueColor: Color = TextSecondary,
+    onClick: (() -> Unit)? = null,
+    showDivider: Boolean = false,
+) {
+    Column(modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+                .padding(horizontal = 16.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(title, color = TextPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        subtitle,
+                        color = TextSecondary,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        modifier = Modifier.padding(top = 3.dp),
+                    )
+                }
+            }
+            if (value != null) {
+                Text(
+                    value,
+                    color = valueColor,
+                    fontSize = 12.5.sp,
+                    modifier = Modifier.padding(start = 12.dp),
+                )
+            }
+        }
+        if (showDivider) HyperDivider()
     }
 }

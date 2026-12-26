@@ -1,10 +1,10 @@
 package com.zhile.jizhang.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -30,15 +31,13 @@ import com.zhile.jizhang.data.nowStamp
 import com.zhile.jizhang.data.rateEditText
 import com.zhile.jizhang.data.today
 import com.zhile.jizhang.data.yuanToCents
-import com.zhile.jizhang.ui.theme.HyperGroup
-import com.zhile.jizhang.ui.theme.HyperSectionTitle
-import com.zhile.jizhang.ui.theme.HyperTopBar
+import com.zhile.jizhang.ui.theme.Bg
+import com.zhile.jizhang.ui.theme.CardA
+import com.zhile.jizhang.ui.theme.PageHeader
 import com.zhile.jizhang.ui.theme.Primary
 import com.zhile.jizhang.ui.theme.PrimaryButton
 import com.zhile.jizhang.ui.theme.Red
-import com.zhile.jizhang.ui.theme.ScreenPadding
 import com.zhile.jizhang.ui.theme.Segmented
-import com.zhile.jizhang.ui.theme.TextPrimary
 import com.zhile.jizhang.ui.theme.TextSecondary
 import com.zhile.jizhang.ui.theme.ZhileDateField
 import com.zhile.jizhang.ui.theme.ZhileField
@@ -126,91 +125,130 @@ fun OpCostEditScreen(accountId: String, costId: String?, onClose: () -> Unit, on
         onClose()
     }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(ScreenPadding),
-    ) {
-        HyperTopBar(
+    Column(Modifier.fillMaxSize().background(Bg)) {
+        PageHeader(
             title = if (existing == null) "记一笔运营费用" else "编辑运营费用",
             subtitle = "账号：${account?.name ?: "未知账号"} · 只记在账号下，不分摊到项目和订单",
             onBack = onClose,
         )
-        Spacer(Modifier.height(8.dp))
-        if (existing == null) {
-            Segmented(
-                options = OpCostType.all.map { OpCostType.label(it) },
-                selected = OpCostType.all.indexOf(type).coerceAtLeast(0),
-                onSelect = { type = OpCostType.all[it] },
-            )
-            Spacer(Modifier.height(14.dp))
-        } else {
-            Text(
-                "费用类型：${OpCostType.label(type)}（类型不可修改，可修改金额与备注）",
-                fontSize = 12.sp, color = TextSecondary,
-            )
-            Spacer(Modifier.height(10.dp))
-        }
-        tip?.let {
-            Text(it, color = Red, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp))
-        }
-        HyperGroup {
-            ZhileDateField("实际发生日期", date, { date = it })
-            when (type) {
-                OpCostType.REPOST -> {
-                    ZhileField(
-                        countText, { countText = it }, "补单次数",
-                        singleLine = true, keyboardType = KeyboardType.Number,
-                    )
-                    ZhileField(
-                        unitText, { unitText = it }, "补单单价（元/次）",
-                        singleLine = true, keyboardType = KeyboardType.Decimal,
-                        supporting = "默认取自账号设置，可修改；已保存记录保留当时单价",
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Column {
+                Text(
+                    "费用类型",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TextSecondary,
+                    modifier = Modifier.padding(start = 2.dp, bottom = 8.dp),
+                )
+                CardA(padding = 15.dp) {
+                    if (existing == null) {
+                        Segmented(
+                            options = OpCostType.all.map { OpCostType.label(it) },
+                            selected = OpCostType.all.indexOf(type).coerceAtLeast(0),
+                            onSelect = { type = OpCostType.all[it] },
+                        )
+                    } else {
+                        Text(
+                            "费用类型：${OpCostType.label(type)}（类型不可修改，可修改金额与备注）",
+                            fontSize = 12.sp, color = TextSecondary,
+                        )
+                    }
+                }
+            }
+            tip?.let {
+                Text(it, color = Red, fontSize = 13.sp)
+            }
+            Column {
+                Text(
+                    "费用明细",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TextSecondary,
+                    modifier = Modifier.padding(start = 2.dp, bottom = 8.dp),
+                )
+                CardA(padding = 15.dp) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        ZhileDateField("实际发生日期", date, { date = it })
+                        when (type) {
+                            OpCostType.REPOST -> {
+                                ZhileField(
+                                    countText, { countText = it }, "补单次数",
+                                    singleLine = true, keyboardType = KeyboardType.Number,
+                                )
+                                ZhileField(
+                                    unitText, { unitText = it }, "补单单价（元/次）",
+                                    singleLine = true, keyboardType = KeyboardType.Decimal,
+                                    supporting = "默认取自账号设置，可修改；已保存记录保留当时单价",
+                                )
+                                Text(
+                                    "本次费用 ${fmtMoney(previewAmount)}（$countV 次 × ¥${rateEditText(unitYuan)}）",
+                                    fontSize = 15.sp,
+                                    color = Primary,
+                                )
+                            }
+                            OpCostType.PROMO -> {
+                                ZhileField(
+                                    amountText, { amountText = it }, "推广费用金额（元）",
+                                    singleLine = true, keyboardType = KeyboardType.Decimal,
+                                )
+                                ZhileField(channel, { channel = it }, "渠道（选填）", placeholder = "如：小红书、抖音、闲鱼")
+                            }
+                            else -> {
+                                ZhileField(name, { name = it }, "费用名称", placeholder = "如：软件订阅、设备、交通")
+                                ZhileField(
+                                    amountText, { amountText = it }, "金额（元）",
+                                    singleLine = true, keyboardType = KeyboardType.Decimal,
+                                )
+                            }
+                        }
+                        ZhileField(note, { note = it }, "备注（选填）", singleLine = false, minLines = 2)
+                    }
+                }
+            }
+            Column {
+                Text(
+                    "支付状态",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TextSecondary,
+                    modifier = Modifier.padding(start = 2.dp, bottom = 8.dp),
+                )
+                CardA(padding = 15.dp) {
+                    Segmented(
+                        options = listOf("已支付", "待支付"),
+                        selected = if (paid) 0 else 1,
+                        onSelect = { paid = it == 0 },
                     )
                     Text(
-                        "本次费用 ${fmtMoney(previewAmount)}（$countV 次 × ¥${rateEditText(unitYuan)}）",
-                        fontSize = 15.sp,
-                        color = Primary,
-                        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
-                    )
-                }
-                OpCostType.PROMO -> {
-                    ZhileField(
-                        amountText, { amountText = it }, "推广费用金额（元）",
-                        singleLine = true, keyboardType = KeyboardType.Decimal,
-                    )
-                    ZhileField(channel, { channel = it }, "渠道（选填）", placeholder = "如：小红书、抖音、闲鱼")
-                }
-                else -> {
-                    ZhileField(name, { name = it }, "费用名称", placeholder = "如：软件订阅、设备、交通")
-                    ZhileField(
-                        amountText, { amountText = it }, "金额（元）",
-                        singleLine = true, keyboardType = KeyboardType.Decimal,
+                        if (paid) "已支付：计入账号经营利润，也计入实际现金支出。"
+                        else "待支付：仍计入账号经营利润，但不计入实际现金支出。",
+                        fontSize = 12.sp, color = TextSecondary, modifier = Modifier.padding(top = 8.dp),
                     )
                 }
             }
-            ZhileField(note, { note = it }, "备注（选填）", singleLine = false, minLines = 2)
+            PrimaryButton("保存费用", { save() }, Modifier.fillMaxWidth())
+            Column {
+                Text(
+                    "说明",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TextSecondary,
+                    modifier = Modifier.padding(start = 2.dp, bottom = 8.dp),
+                )
+                CardA(padding = 15.dp) {
+                    Text(
+                        "运营成本只记在账号下，不分摊到项目和订单；补单按「次数 × 当时单价」计算，修改账号默认单价不会改变历史记录。",
+                        fontSize = 12.sp, color = TextSecondary, lineHeight = 17.sp,
+                    )
+                }
+            }
         }
-        Spacer(Modifier.height(14.dp))
-        Text("支付状态", fontSize = 12.sp, color = TextSecondary, modifier = Modifier.padding(bottom = 6.dp))
-        Segmented(
-            options = listOf("已支付", "待支付"),
-            selected = if (paid) 0 else 1,
-            onSelect = { paid = it == 0 },
-        )
-        Text(
-            if (paid) "已支付：计入账号经营利润，也计入实际现金支出。"
-            else "待支付：仍计入账号经营利润，但不计入实际现金支出。",
-            fontSize = 12.sp, color = TextSecondary, modifier = Modifier.padding(top = 6.dp),
-        )
-        Spacer(Modifier.height(18.dp))
-        PrimaryButton("保存费用", { save() }, Modifier.fillMaxWidth())
-        Spacer(Modifier.height(24.dp))
-        HyperSectionTitle("说明")
-        Text(
-            "运营成本只记在账号下，不分摊到项目和订单；补单按「次数 × 当时单价」计算，修改账号默认单价不会改变历史记录。",
-            fontSize = 12.sp, color = TextSecondary, lineHeight = 17.sp,
-        )
     }
 }

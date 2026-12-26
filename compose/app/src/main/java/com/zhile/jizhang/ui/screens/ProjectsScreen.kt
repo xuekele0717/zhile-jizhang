@@ -1,6 +1,7 @@
 package com.zhile.jizhang.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -52,22 +53,22 @@ import com.zhile.jizhang.data.ProjectStatus
 import com.zhile.jizhang.data.calcProject
 import com.zhile.jizhang.data.fmtMoney
 import com.zhile.jizhang.ui.SortMenuItems
-import com.zhile.jizhang.ui.theme.Amber
-import com.zhile.jizhang.ui.theme.AmberSoft
+import com.zhile.jizhang.ui.theme.CardA
 import com.zhile.jizhang.ui.theme.CardBg
+import com.zhile.jizhang.ui.theme.DividerLine
 import com.zhile.jizhang.ui.theme.EmptyState
+import com.zhile.jizhang.ui.theme.EntityRowA
 import com.zhile.jizhang.ui.theme.Green
 import com.zhile.jizhang.ui.theme.GreenSoft
 import com.zhile.jizhang.ui.theme.HyperTopBar
-import com.zhile.jizhang.ui.theme.MetricCell
+import com.zhile.jizhang.ui.theme.MetricHeroCard
 import com.zhile.jizhang.ui.theme.Primary
 import com.zhile.jizhang.ui.theme.PrimaryButton
 import com.zhile.jizhang.ui.theme.PrimarySoft
-import com.zhile.jizhang.ui.theme.Red
-import com.zhile.jizhang.ui.theme.StatusChip
 import com.zhile.jizhang.ui.theme.TextPrimary
 import com.zhile.jizhang.ui.theme.TextSecondary
 import com.zhile.jizhang.ui.theme.TextTertiary
+import com.zhile.jizhang.ui.theme.profitInk
 
 /** 项目状态配色（列表与详情共用） */
 @Composable
@@ -116,6 +117,13 @@ fun ProjectsScreen(
     }
     // 搜索时列表是子集，禁止拖动重排（避免下标错位）
     val canReorder = q.isEmpty()
+    val summaryCalcs = remember(active, orders, costs, payments, commissions, refunds) {
+        active.map { calcProject(it, orders, costs, payments, commissions, refunds) }
+    }
+    val summaryProfit = summaryCalcs.sumOf { it.estimatedProfitCents + it.settledProfitCents }
+    val summaryReceived = summaryCalcs.sumOf { it.receivedCents }
+    val summaryReceivable = summaryCalcs.sumOf { it.receivableCents }
+    val summaryCommission = summaryCalcs.sumOf { it.commissionOwedCents }
 
     Column(Modifier.fillMaxSize()) {
         HyperTopBar(
@@ -127,9 +135,10 @@ fun ProjectsScreen(
             Modifier
                 .padding(horizontal = 16.dp, vertical = 4.dp)
                 .fillMaxWidth()
-                .height(42.dp)
+                .height(44.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(CardBg)
+                .border(1.dp, DividerLine, RoundedCornerShape(12.dp))
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -212,9 +221,21 @@ fun ProjectsScreen(
             else -> {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    item(key = "summary") {
+                        MetricHeroCard(
+                            title = "全部项目订单利润",
+                            amountText = fmtMoney(summaryProfit),
+                            subtitle = "${active.size} 个项目 · 当前显示 ${shown.size} 个",
+                            stats = listOf(
+                                Triple("已到账", fmtMoney(summaryReceived), Color(0xFF6EE7B7)),
+                                Triple("待回款", fmtMoney(summaryReceivable), Color(0xFFFCD34D)),
+                                Triple("待付佣金", fmtMoney(summaryCommission), Color(0xFFFCD34D)),
+                            ),
+                        )
+                    }
                     itemsIndexed(shown, key = { _, p -> p.id }) { idx, p ->
                         val pc = remember(p, orders, costs, payments, commissions, refunds) {
                             calcProject(p, orders, costs, payments, commissions, refunds)
@@ -231,6 +252,7 @@ fun ProjectsScreen(
                             onMenuOpen = { menuFor = p.id },
                             onMenuDismiss = { menuFor = null },
                             onOpen = { onOpenProject(p.id) },
+                            modifier = Modifier.padding(horizontal = 16.dp),
                         )
                     }
                 }
@@ -241,10 +263,12 @@ fun ProjectsScreen(
 
 @Composable
 private fun PillChip(text: String, selected: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(50)
     Box(
         Modifier
-            .clip(RoundedCornerShape(50))
+            .clip(shape)
             .background(if (selected) PrimarySoft else CardBg)
+            .border(1.dp, if (selected) Primary.copy(alpha = 0.25f) else DividerLine, shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 7.dp),
     ) {
@@ -271,38 +295,42 @@ private fun ProjectCard(
     onMenuOpen: () -> Unit,
     onMenuDismiss: () -> Unit,
     onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val totalProfit = calc.estimatedProfitCents + calc.settledProfitCents
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(CardBg)
-            .clickable(onClick = onOpen)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-    ) {
-        Row(verticalAlignment = Alignment.Top) {
+    CardA(modifier = modifier, onClick = onOpen) {
+        EntityRowA(
+            shortLabel = project.name.ifBlank { project.code }.ifBlank { "项目" },
+            title = project.name.ifBlank { "未命名项目" },
+            tag = project.category.ifBlank { null },
+            valueText = fmtMoney(totalProfit),
+            valueColor = profitInk(totalProfit),
+            metaLeft = "$accountName · ${project.code.ifBlank { "未编号" }}",
+            metaRight = "${calc.orderCount} 笔订单",
+            onClick = onOpen,
+            showDivider = true,
+        )
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        project.name.ifBlank { "未命名项目" },
-                        color = TextPrimary,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    StatusChip(ProjectStatus.label(project.status), projectStatusFg(project.status), projectStatusBg(project.status))
-                }
-                Spacer(Modifier.height(3.dp))
                 Text(
-                    "$accountName · ${project.code.ifBlank { "未编号" }}",
+                    "已到账 ${fmtMoney(calc.receivedCents)} · 待回款 ${fmtMoney(calc.receivableCents)}",
                     color = TextSecondary,
-                    fontSize = 12.sp,
+                    fontSize = 11.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    "已结清利润 ${fmtMoney(calc.settledProfitCents)} · 待付佣金 ${fmtMoney(calc.commissionOwedCents)} · ${ProjectStatus.label(project.status)}",
+                    color = TextTertiary,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
                 )
             }
             if (canReorder) {
@@ -325,35 +353,5 @@ private fun ProjectCard(
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MetricCell(
-                label = "订单数",
-                value = "${calc.orderCount} 笔",
-                modifier = Modifier.weight(1f),
-                hint = if (calc.activeCount > 0) "进行中 ${calc.activeCount} 笔" else null,
-            )
-            MetricCell(
-                label = "项目收入",
-                value = fmtMoney(calc.incomeCents),
-                modifier = Modifier.weight(1f),
-                hint = "已结清合同额",
-            )
-            MetricCell(
-                label = "订单利润",
-                value = fmtMoney(totalProfit),
-                modifier = Modifier.weight(1f),
-                valueColor = if (totalProfit >= 0) TextPrimary else Red,
-                hint = "已结清 ${fmtMoney(calc.settledProfitCents)}",
-            )
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "已到账 ${fmtMoney(calc.receivedCents)} · 待回款 ${fmtMoney(calc.receivableCents)} · 待付佣金 ${fmtMoney(calc.commissionOwedCents)}",
-            color = TextTertiary,
-            fontSize = 11.5.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }

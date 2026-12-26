@@ -16,7 +16,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.ManageAccounts
+import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.Receipt
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,35 +56,37 @@ import com.zhile.jizhang.data.today
 import com.zhile.jizhang.data.validDate
 import com.zhile.jizhang.ui.theme.Amber
 import com.zhile.jizhang.ui.theme.AmberSoft
+import com.zhile.jizhang.ui.theme.CardA
 import com.zhile.jizhang.ui.theme.CardBg
 import com.zhile.jizhang.ui.theme.ConfirmDialog
 import com.zhile.jizhang.ui.theme.DangerButton
 import com.zhile.jizhang.ui.theme.DividerLine
 import com.zhile.jizhang.ui.theme.EmptyState
+import com.zhile.jizhang.ui.theme.EntityRowA
 import com.zhile.jizhang.ui.theme.Green
 import com.zhile.jizhang.ui.theme.GreenSoft
-import com.zhile.jizhang.ui.theme.HyperGroup
 import com.zhile.jizhang.ui.theme.HyperIconButton
 import com.zhile.jizhang.ui.theme.HyperRow
-import com.zhile.jizhang.ui.theme.HyperSectionTitle
 import com.zhile.jizhang.ui.theme.HyperTopBar
 import com.zhile.jizhang.ui.theme.LinkText
 import com.zhile.jizhang.ui.theme.MetricCell
+import com.zhile.jizhang.ui.theme.MetricHeroCard
 import com.zhile.jizhang.ui.theme.Primary
 import com.zhile.jizhang.ui.theme.PrimaryButton
 import com.zhile.jizhang.ui.theme.PrimarySoft
 import com.zhile.jizhang.ui.theme.QuickSheet
 import com.zhile.jizhang.ui.theme.Red
-import com.zhile.jizhang.ui.theme.RedSoft
 import com.zhile.jizhang.ui.theme.SecondaryButton
+import com.zhile.jizhang.ui.theme.SectionHeaderA
 import com.zhile.jizhang.ui.theme.Segmented
 import com.zhile.jizhang.ui.theme.SoftBg
-import com.zhile.jizhang.ui.theme.StatusChip
+import com.zhile.jizhang.ui.theme.StatusPillA
 import com.zhile.jizhang.ui.theme.TextPrimary
 import com.zhile.jizhang.ui.theme.TextSecondary
 import com.zhile.jizhang.ui.theme.TextTertiary
 import com.zhile.jizhang.ui.theme.ZhileDateField
 import com.zhile.jizhang.ui.theme.ZhileField
+import com.zhile.jizhang.ui.theme.profitInk
 
 @Composable
 fun AccountDetailScreen(
@@ -163,48 +168,31 @@ fun AccountDetailScreen(
         )
 
         // 本月经营利润
-        HyperSectionTitle("本月经营利润")
-        HyperGroup(Modifier.padding(horizontal = 16.dp)) {
-            Column(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        fmtMoney(calc.monthBusinessProfitCents),
-                        color = signedColor(calc.monthBusinessProfitCents),
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f),
-                    )
-                    StatusChip(
-                        AccountStatus.label(account.status),
-                        fg = accountStatusFg(account.status),
-                        bg = accountStatusBg(account.status),
-                    )
-                }
-                Text(
-                    "本月订单利润 − 本月运营成本",
-                    color = TextTertiary,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 4.dp),
+        MetricHeroCard(
+            title = "本月经营利润",
+            amountText = fmtMoney(calc.monthBusinessProfitCents),
+            subtitle = "本月订单利润 − 本月运营成本 · 累计运营成本 ${fmtMoney(calc.totalOpCostCents)}",
+            stats = listOf(
+                Triple("本月订单利润", fmtMoney(calc.monthOrderProfitCents), Color.White),
+                Triple("本月运营成本", fmtMoney(calc.monthOpCostCents), Color(0xFFFCD34D)),
+                Triple(
+                    "累计经营利润",
+                    fmtMoney(calc.businessProfitCents),
+                    if (calc.businessProfitCents >= 0) Color(0xFF6EE7B7) else Color(0xFFFDA4AF),
+                ),
+            ),
+            trailing = {
+                StatusPillA(
+                    AccountStatus.label(account.status),
+                    fg = Color.White,
+                    bg = Color(0x26FFFFFF),
                 )
-                Spacer(Modifier.height(12.dp))
-                HorizontalDivider(thickness = 0.7.dp, color = DividerLine)
-                Spacer(Modifier.height(8.dp))
-                Row(Modifier.fillMaxWidth()) {
-                    MetricCell("本月订单利润", fmtMoney(calc.monthOrderProfitCents), Modifier.weight(1f))
-                    MetricCell("本月运营成本", fmtMoney(calc.monthOpCostCents), Modifier.weight(1f))
-                }
-                Text(
-                    "累计经营利润 ${fmtMoney(calc.businessProfitCents)} · 累计运营成本 ${fmtMoney(calc.totalOpCostCents)}",
-                    color = TextSecondary,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-            }
-        }
+            },
+        )
 
         // 快捷记运营成本
-        HyperSectionTitle("运营成本")
-        HyperGroup(Modifier.padding(horizontal = 16.dp)) {
+        SectionHeaderA(Icons.Outlined.Payments, "运营成本", action = null)
+        CardA(Modifier.padding(horizontal = 16.dp)) {
             Row(
                 Modifier.padding(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -263,12 +251,13 @@ fun AccountDetailScreen(
         }
 
         // 成本明细
-        HyperSectionTitle(
-            "成本明细",
-            actionText = if (filterType != null || filterRange.isNotEmpty()) "查看全部" else "默认补单 ${fmtMoney(account.defaultRepostPriceCents)}/次",
+        SectionHeaderA(
+            icon = Icons.Outlined.Receipt,
+            title = "成本明细",
+            action = if (filterType != null || filterRange.isNotEmpty()) "查看全部" else null,
             onAction = if (filterType != null || filterRange.isNotEmpty()) ({ filterType = null; filterRange = "" }) else null,
         )
-        HyperGroup(Modifier.padding(horizontal = 16.dp)) {
+        CardA(Modifier.padding(horizontal = 16.dp)) {
             if (filteredCosts.isEmpty()) {
                 Column(
                     Modifier
@@ -311,9 +300,9 @@ fun AccountDetailScreen(
         }
 
         // 关联项目
-        HyperSectionTitle("关联项目", actionText = "新建项目", onAction = onAddProject)
+        SectionHeaderA(Icons.Outlined.Folder, "关联项目", action = "新建项目", onAction = onAddProject)
         if (projects.isEmpty()) {
-            HyperGroup(Modifier.padding(horizontal = 16.dp)) {
+            CardA(Modifier.padding(horizontal = 16.dp)) {
                 Column(
                     Modifier
                         .fillMaxWidth()
@@ -326,54 +315,31 @@ fun AccountDetailScreen(
                 }
             }
         } else {
-            HyperGroup(Modifier.padding(horizontal = 16.dp)) {
+            CardA(Modifier.padding(horizontal = 16.dp)) {
                 projects.forEachIndexed { index, p ->
                     val calcP = calcProject(
                         p,
                         orders.filter { it.projectId == p.id },
                         costs, payments, commissions, refunds,
                     )
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable { onOpenProject(p.id) }
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                p.name,
-                                color = TextPrimary,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            StatusChip(ProjectStatus.label(p.status), fg = TextSecondary, bg = SoftBg)
-                        }
-                        Text(
-                            "${p.code.ifBlank { "未编号" }} · 订单 ${calcP.orderCount} 笔 · 合同 ${fmtMoney(calcP.contractTotalCents)}",
-                            color = TextSecondary,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(top = 3.dp),
-                        )
-                        Text(
-                            "预计利润 ${fmtMoney(calcP.estimatedProfitCents)} · 已结清利润 ${fmtMoney(calcP.settledProfitCents)}",
-                            color = TextSecondary,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
-                    }
-                    if (index < projects.lastIndex) {
-                        HorizontalDivider(modifier = Modifier.padding(start = 16.dp), thickness = 0.7.dp, color = DividerLine)
-                    }
+                    EntityRowA(
+                        shortLabel = p.name,
+                        title = p.name,
+                        tag = ProjectStatus.label(p.status),
+                        valueText = fmtMoney(calcP.estimatedProfitCents),
+                        valueColor = profitInk(calcP.estimatedProfitCents),
+                        metaLeft = "${p.code.ifBlank { "未编号" }} · 订单 ${calcP.orderCount} 笔 · 合同 ${fmtMoney(calcP.contractTotalCents)}",
+                        metaRight = "已结清 ${fmtMoney(calcP.settledProfitCents)}",
+                        onClick = { onOpenProject(p.id) },
+                        showDivider = index < projects.lastIndex,
+                    )
                 }
             }
         }
 
         // 账号资料
-        HyperSectionTitle("账号资料")
-        HyperGroup(Modifier.padding(horizontal = 16.dp)) {
+        SectionHeaderA(Icons.Outlined.ManageAccounts, "账号资料", action = null)
+        CardA(Modifier.padding(horizontal = 16.dp)) {
             HyperRow("编号", value = account.code.ifBlank { "未编号" })
             HyperRow("启动日期", value = account.startDate.ifBlank { "未填写" }, showDivider = true)
             HyperRow("默认补单单价", value = "${fmtMoney(account.defaultRepostPriceCents)}/次", showDivider = true)
@@ -510,7 +476,7 @@ private fun CostRow(c: OperatingCost, onClick: () -> Unit) {
         Column(horizontalAlignment = Alignment.End) {
             Text(fmtMoney(opCostAmount(c)), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(4.dp))
-            StatusChip(
+            StatusPillA(
                 if (c.paid) "已支付" else "待支付",
                 fg = if (c.paid) TextSecondary else Amber,
                 bg = if (c.paid) SoftBg else AmberSoft,
@@ -673,23 +639,3 @@ private fun QuickSummary(label: String, value: String, emphasize: Boolean = fals
     }
 }
 
-@Composable
-private fun signedColor(v: Long): Color = when {
-    v > 0 -> Green
-    v < 0 -> Red
-    else -> TextPrimary
-}
-
-@Composable
-private fun accountStatusFg(status: String): Color = when (status) {
-    AccountStatus.ACTIVE -> Green
-    AccountStatus.PAUSED -> Amber
-    else -> TextSecondary
-}
-
-@Composable
-private fun accountStatusBg(status: String): Color = when (status) {
-    AccountStatus.ACTIVE -> GreenSoft
-    AccountStatus.PAUSED -> AmberSoft
-    else -> SoftBg
-}
