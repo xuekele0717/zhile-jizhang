@@ -350,9 +350,9 @@ fun SettingsScreen() {
                     }
                     if (downloadMsg?.startsWith("下载线路都连不上") == true || downloadMsg?.startsWith("下载失败") == true) {
                         SecondaryButton(
-                            text = "用浏览器打开下载页（镜像）",
+                            text = "用浏览器打开下载页",
                             onClick = {
-                                val page = "https://gh-proxy.com/https://github.com/xuekele0717/zhile-jizhang/releases/tag/v${latest.latestName}"
+                                val page = "https://pub-a7ef12e48fc64ccca82b4da2ef957456.r2.dev/index.html"
                                 val i = Intent(Intent.ACTION_VIEW, Uri.parse(page)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 try {
                                     ctx.startActivity(i)

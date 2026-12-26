@@ -1,6 +1,6 @@
 {
-  "versionCode": 18,
-  "versionName": "3.2.12",
+  "versionCode": 19,
+  "versionName": "3.2.13",
   "apk": "zhile-latest.apk",
-  "notes": "知乐记账 3.2.12：修复「下载线路都连不上」——检查更新与下载都增加更多国内可用镜像线路、下载线路加时间戳避免旧失败被缓存；下载失败时可直接用浏览器打开下载页。"
+  "notes": "知乐记账 3.2.13：更新检查与安装包下载改用稳定线路（Cloudflare R2 公开桶），不再依赖 GitHub，国内可直连；同时保留 jsDelivr、GitHub Pages 与镜像线路自动测速兜底，下载失败时可用浏览器打开下载页。"
 }
