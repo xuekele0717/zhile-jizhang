@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.ManageAccounts
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.WorkOutline
@@ -111,56 +112,27 @@ data class ZhilePalette(
     val onPrimary: Color = Color.White,
 )
 
+// HyperOS 风格配色：浅色为主 + 深色模式
 val THEMES: List<ZhilePalette> = listOf(
     ZhilePalette(
-        key = "sky", name = "晴空蓝", isDark = false,
-        bgTop = Color(0xFFE8F1FF), bg = Color(0xFFF3F6FB), cardBg = Color(0xFFFFFFFF),
-        primary = Color(0xFF2563EB), primaryDark = Color(0xFF1D4ED8), primarySoft = Color(0xFFE8F1FF),
-        textPrimary = Color(0xFF10233F), textSecondary = Color(0xFF64748B), textTertiary = Color(0xFF94A3B8),
-        dividerLine = Color(0xFFE5EBF4), softBg = Color(0xFFF1F5FA),
-        green = Color(0xFF16A34A), greenSoft = Color(0xFFE8F7EE),
-        red = Color(0xFFDC2626), redSoft = Color(0xFFFDECEC),
-        amber = Color(0xFFD97706), amberSoft = Color(0xFFFEF3E2),
+        key = "light", name = "浅色", isDark = false,
+        bgTop = Color(0xFFF5F6F8), bg = Color(0xFFF5F6F8), cardBg = Color(0xFFFFFFFF),
+        primary = Color(0xFF3478F6), primaryDark = Color(0xFF2A63D4), primarySoft = Color(0xFFEAF2FF),
+        textPrimary = Color(0xFF202534), textSecondary = Color(0xFF8A91A0), textTertiary = Color(0xFFA8AEBB),
+        dividerLine = Color(0xFFECEEF2), softBg = Color(0xFFF1F3F6),
+        green = Color(0xFF19A477), greenSoft = Color(0xFFE6F6F0),
+        red = Color(0xFFE46B65), redSoft = Color(0xFFFCECEB),
+        amber = Color(0xFFC98410), amberSoft = Color(0xFFFDF3E3),
     ),
     ZhilePalette(
-        key = "mint", name = "薄荷绿", isDark = false,
-        bgTop = Color(0xFFE3F5EE), bg = Color(0xFFF2F8F5), cardBg = Color(0xFFFFFFFF),
-        primary = Color(0xFF0E9F6E), primaryDark = Color(0xFF0A7B54), primarySoft = Color(0xFFDFF3EA),
-        textPrimary = Color(0xFF0E2B24), textSecondary = Color(0xFF5B7A71), textTertiary = Color(0xFF93AAA3),
-        dividerLine = Color(0xFFDDEDE7), softBg = Color(0xFFEDF6F2),
-        green = Color(0xFF16A34A), greenSoft = Color(0xFFE3F5EB),
-        red = Color(0xFFDC2626), redSoft = Color(0xFFFDECEC),
-        amber = Color(0xFFD97706), amberSoft = Color(0xFFFEF3E2),
-    ),
-    ZhilePalette(
-        key = "violet", name = "暮山紫", isDark = false,
-        bgTop = Color(0xFFEDE9FB), bg = Color(0xFFF6F4FC), cardBg = Color(0xFFFFFFFF),
-        primary = Color(0xFF6D5BD0), primaryDark = Color(0xFF5644B8), primarySoft = Color(0xFFECE8FB),
-        textPrimary = Color(0xFF1F1B3A), textSecondary = Color(0xFF6A6488), textTertiary = Color(0xFF9D98B8),
-        dividerLine = Color(0xFFE8E4F3), softBg = Color(0xFFF2EFFA),
-        green = Color(0xFF16A34A), greenSoft = Color(0xFFE8F7EE),
-        red = Color(0xFFDC2626), redSoft = Color(0xFFFDECEC),
-        amber = Color(0xFFD97706), amberSoft = Color(0xFFFEF3E2),
-    ),
-    ZhilePalette(
-        key = "rose", name = "玫瑰粉", isDark = false,
-        bgTop = Color(0xFFFCE7F0), bg = Color(0xFFFBF2F6), cardBg = Color(0xFFFFFFFF),
-        primary = Color(0xFFDB2777), primaryDark = Color(0xFFBE185D), primarySoft = Color(0xFFFCE7F0),
-        textPrimary = Color(0xFF3A1024), textSecondary = Color(0xFF7C5568), textTertiary = Color(0xFFB08F9F),
-        dividerLine = Color(0xFFF0E1E8), softBg = Color(0xFFFAF0F4),
-        green = Color(0xFF16A34A), greenSoft = Color(0xFFE8F7EE),
-        red = Color(0xFFDC2626), redSoft = Color(0xFFFDECEC),
-        amber = Color(0xFFD97706), amberSoft = Color(0xFFFEF3E2),
-    ),
-    ZhilePalette(
-        key = "night", name = "深色夜", isDark = true,
-        bgTop = Color(0xFF0A1428), bg = Color(0xFF0B1220), cardBg = Color(0xFF131C2E),
-        primary = Color(0xFF4F8CFF), primaryDark = Color(0xFF2F6BFF), primarySoft = Color(0xFF1B2A4A),
-        textPrimary = Color(0xFFE8EEFB), textSecondary = Color(0xFF9DB0CF), textTertiary = Color(0xFF6F80A0),
-        dividerLine = Color(0xFF22304A), softBg = Color(0xFF182236),
-        green = Color(0xFF4ADE80), greenSoft = Color(0xFF123325),
-        red = Color(0xFFF87171), redSoft = Color(0xFF3A1D22),
-        amber = Color(0xFFFBBF24), amberSoft = Color(0xFF3A2E12),
+        key = "dark", name = "深色", isDark = true,
+        bgTop = Color(0xFF0E0F12), bg = Color(0xFF0E0F12), cardBg = Color(0xFF17191D),
+        primary = Color(0xFF5B93FF), primaryDark = Color(0xFF3D79E8), primarySoft = Color(0xFF1F2B42),
+        textPrimary = Color(0xFFF0F2F5), textSecondary = Color(0xFF8A91A0), textTertiary = Color(0xFF6A7080),
+        dividerLine = Color(0xFF24272D), softBg = Color(0xFF1E2127),
+        green = Color(0xFF35C08C), greenSoft = Color(0xFF143026),
+        red = Color(0xFFFF7A73), redSoft = Color(0xFF3A1F1E),
+        amber = Color(0xFFE9B45C), amberSoft = Color(0xFF3A2C14),
     ),
 )
 
@@ -201,7 +173,8 @@ object ZhileThemeStore {
     fun init(context: android.content.Context) {
         val saved = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
             .getString(KEY, THEMES[0].key)
-        paletteState = THEMES.firstOrNull { it.key == saved } ?: THEMES[0]
+        val legacyDark = saved == "night"
+        paletteState = THEMES.firstOrNull { it.key == saved } ?: if (legacyDark) THEMES[1] else THEMES[0]
     }
 }
 
@@ -221,6 +194,14 @@ fun ZhileTheme(content: @Composable () -> Unit) {
             onSurface = TextPrimary,
             surfaceVariant = SoftBg,
             onSurfaceVariant = TextSecondary,
+            surfaceTint = Color.Transparent,
+            surfaceContainer = CardBg,
+            surfaceContainerHigh = CardBg,
+            surfaceContainerHighest = SoftBg,
+            surfaceContainerLow = SoftBg,
+            surfaceContainerLowest = Bg,
+            surfaceBright = CardBg,
+            surfaceDim = Bg,
             outline = DividerLine,
             outlineVariant = DividerLine,
             error = Red,
@@ -232,18 +213,26 @@ fun ZhileTheme(content: @Composable () -> Unit) {
             onPrimary = OnPrimaryColor,
             primaryContainer = PrimarySoft,
             onPrimaryContainer = TextPrimary,
-            secondary = Color(0xFF3B82F6),
-            onSecondary = Color.White,
+            secondary = Primary,
+            onSecondary = OnPrimaryColor,
             background = Bg,
             onBackground = TextPrimary,
             surface = CardBg,
             onSurface = TextPrimary,
             surfaceVariant = SoftBg,
             onSurfaceVariant = TextSecondary,
+            surfaceTint = Color.Transparent,
+            surfaceContainer = CardBg,
+            surfaceContainerHigh = CardBg,
+            surfaceContainerHighest = SoftBg,
+            surfaceContainerLow = CardBg,
+            surfaceContainerLowest = Bg,
+            surfaceBright = CardBg,
+            surfaceDim = Bg,
             outline = DividerLine,
             outlineVariant = DividerLine,
             error = Red,
-            onError = Color.White,
+            onError = OnPrimaryColor,
         )
     }
     MaterialTheme(colorScheme = scheme, content = content)
@@ -818,64 +807,56 @@ fun ZhileBottomBar(current: Int, onSelect: (Int) -> Unit, badgeOnSettings: Boole
         Triple("项目", Icons.Outlined.WorkOutline, 1),
         Triple("订单", Icons.Outlined.ReceiptLong, 2),
         Triple("账号", Icons.Outlined.ManageAccounts, 3),
-        Triple("设置", Icons.Outlined.Settings, 4),
+        Triple("我的", Icons.Outlined.Person, 4),
     )
-    Box(
+    Column(
         Modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .background(CardBg),
     ) {
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = CardBg,
-            border = BorderStroke(1.dp, DividerLine.copy(alpha = 0.7f)),
-            shadowElevation = 8.dp,
+        HorizontalDivider(thickness = 0.7.dp, color = DividerLine)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .height(58.dp)
+                .padding(horizontal = 4.dp),
         ) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .height(62.dp)
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-            ) {
-                items.forEach { (label, icon, index) ->
-                    val sel = current == index
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(if (sel) PrimarySoft else Color.Transparent)
-                            .clickable { onSelect(index) },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Box {
-                            Icon(
-                                icon,
-                                contentDescription = label,
-                                tint = if (sel) Primary else TextTertiary,
-                                modifier = Modifier.size(22.dp),
-                            )
-                            if (index == 4 && badgeOnSettings && !sel) {
-                                Box(
-                                    Modifier
-                                        .align(Alignment.TopEnd)
-                                        .offset(x = 4.dp, y = (-2).dp)
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(Red),
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            label,
-                            color = if (sel) Primary else TextTertiary,
-                            fontSize = 10.5.sp,
-                            fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+            items.forEach { (label, icon, index) ->
+                val sel = current == index
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable { onSelect(index) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Box {
+                        Icon(
+                            icon,
+                            contentDescription = label,
+                            tint = if (sel) Primary else TextTertiary,
+                            modifier = Modifier.size(23.dp),
                         )
+                        if (index == 4 && badgeOnSettings && !sel) {
+                            Box(
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = 4.dp, y = (-2).dp)
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(Red),
+                            )
+                        }
                     }
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        label,
+                        color = if (sel) Primary else TextTertiary,
+                        fontSize = 10.5.sp,
+                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                    )
                 }
             }
         }

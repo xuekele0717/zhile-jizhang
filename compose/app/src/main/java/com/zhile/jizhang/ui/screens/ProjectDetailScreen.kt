@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,22 +13,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -40,40 +39,45 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.zhile.jizhang.data.CommissionStatus
 import com.zhile.jizhang.data.Entry
 import com.zhile.jizhang.data.LedgerStore
+import com.zhile.jizhang.data.PaymentType
 import com.zhile.jizhang.data.ProjectStatus
 import com.zhile.jizhang.data.accountNameOf
 import com.zhile.jizhang.data.calcOrder
 import com.zhile.jizhang.data.calcProject
+import com.zhile.jizhang.data.effectiveFee
 import com.zhile.jizhang.data.fmtMoney
 import com.zhile.jizhang.data.fmtRate
 import com.zhile.jizhang.data.nowStamp
 import com.zhile.jizhang.data.parseYuanToCents
 import com.zhile.jizhang.data.today
 import com.zhile.jizhang.data.yuanToCents
-import com.zhile.jizhang.ui.OrderSummaryCard
 import com.zhile.jizhang.ui.SortMenuItems
-import com.zhile.jizhang.ui.theme.AppCard
-import com.zhile.jizhang.ui.theme.AppDialog
+import com.zhile.jizhang.ui.theme.Amber
+import com.zhile.jizhang.ui.theme.BizChip
 import com.zhile.jizhang.ui.theme.CardBg
+import com.zhile.jizhang.ui.theme.CommissionChip
 import com.zhile.jizhang.ui.theme.ConfirmDialog
-import com.zhile.jizhang.ui.theme.DangerButton
-import com.zhile.jizhang.ui.theme.DividerLine
 import com.zhile.jizhang.ui.theme.EmptyState
+import com.zhile.jizhang.ui.theme.FundChip
 import com.zhile.jizhang.ui.theme.Green
-import com.zhile.jizhang.ui.theme.InfoRow
-import com.zhile.jizhang.ui.theme.LinkText
-import com.zhile.jizhang.ui.theme.PageHeader
+import com.zhile.jizhang.ui.theme.HyperDivider
+import com.zhile.jizhang.ui.theme.HyperGroup
+import com.zhile.jizhang.ui.theme.HyperIconButton
+import com.zhile.jizhang.ui.theme.HyperRow
+import com.zhile.jizhang.ui.theme.HyperSectionTitle
+import com.zhile.jizhang.ui.theme.HyperTopBar
+import com.zhile.jizhang.ui.theme.MetricCell
+import com.zhile.jizhang.ui.theme.QuickSheet
 import com.zhile.jizhang.ui.theme.Red
-import com.zhile.jizhang.ui.theme.SectionHeader
 import com.zhile.jizhang.ui.theme.Segmented
 import com.zhile.jizhang.ui.theme.TextPrimary
 import com.zhile.jizhang.ui.theme.TextSecondary
 import com.zhile.jizhang.ui.theme.TextTertiary
 import com.zhile.jizhang.ui.theme.ZhileDateField
 import com.zhile.jizhang.ui.theme.ZhileField
-import com.zhile.jizhang.ui.theme.ZhileTheme
 
 @Composable
 fun ProjectDetailScreen(
@@ -87,181 +91,382 @@ fun ProjectDetailScreen(
     val project = LedgerStore.projectById(projectId)
     if (project == null) {
         Column(Modifier.fillMaxSize()) {
-            PageHeader("项目详情", onBack = onBack)
+            HyperTopBar(title = "项目详情", onBack = onBack)
             EmptyState(
                 icon = Icons.Outlined.WorkOutline,
                 title = "项目不存在",
                 subtitle = "它可能已被删除，返回项目列表看看",
+                modifier = Modifier.padding(top = 24.dp),
+                actionText = "返回",
+                onAction = onBack,
             )
         }
         return
     }
 
+    val accounts = LedgerStore.accounts
     val allOrders = LedgerStore.orders
     val costs = LedgerStore.costs
     val payments = LedgerStore.payments
     val commissions = LedgerStore.commissions
     val refunds = LedgerStore.refunds
+    val entries = remember(LedgerStore.entries) { LedgerStore.entries.filter { it.projectId == projectId } }
+
     val orders = remember(allOrders, projectId) {
         allOrders.filter { it.projectId == projectId && it.deletedAt.isBlank() }
     }
     val calc = remember(project, allOrders, costs, payments, commissions, refunds) {
         calcProject(project, allOrders, costs, payments, commissions, refunds)
     }
-    val entries = remember(LedgerStore.entries, projectId) {
-        LedgerStore.entries.filter { it.projectId == projectId }
-    }
+    val orderNames = remember(allOrders) { allOrders.associate { it.id to it.name.ifBlank { it.id } } }
+    val orderIds = remember(orders) { orders.map { it.id }.toSet() }
+
     var menuFor by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     var showAddEntry by remember { mutableStateOf(false) }
     var entryToDelete by remember { mutableStateOf<Entry?>(null) }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(bottom = 24.dp)
-    ) {
-        PageHeader(
+    val projectPayments = remember(payments, orderIds) {
+        payments.filter { it.orderId in orderIds && it.deletedAt.isBlank() }
+            .sortedByDescending { it.receivedDate.ifBlank { it.date } }
+    }
+    val commissionRows = remember(orders, costs, payments, commissions, refunds) {
+        orders.mapNotNull { o ->
+            val oc = calcOrder(o, costs, payments, commissions, refunds)
+            if (oc.active && (oc.commission.dueCents > 0L || oc.commission.paidCents > 0L)) o to oc else null
+        }
+    }
+    val totalProfit = calc.estimatedProfitCents + calc.settledProfitCents
+
+    Column(Modifier.fillMaxSize()) {
+        HyperTopBar(
             title = project.name.ifBlank { "未命名项目" },
-            subtitle = "账号：${accountNameOf(project.accountId, LedgerStore.accounts)} · 编号 ${project.code.ifBlank { "未编号" }} · 创建于 ${project.createdAt}",
+            subtitle = "账号：${accountNameOf(project.accountId, accounts)} · 编号 ${project.code.ifBlank { "未编号" }}",
             onBack = onBack,
-            actions = {
-                IconButton(onClick = onEditProject) {
-                    Icon(Icons.Outlined.Edit, contentDescription = "编辑项目", tint = TextPrimary)
-                }
-            },
+            actions = { HyperIconButton(Icons.Outlined.Edit, "编辑项目", onEditProject) },
         )
-        Column(Modifier.padding(horizontal = 16.dp)) {
-            // 统计卡
-            AppCard(padding = 16.dp) {
-                if (project.description.isNotBlank()) {
-                    Text(project.description, color = TextSecondary, fontSize = 13.sp, lineHeight = 19.sp)
-                    Spacer(Modifier.height(12.dp))
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Column(Modifier.weight(1f)) {
-                        Text("预计利润", color = TextSecondary, fontSize = 12.sp)
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp),
+        ) {
+            item(key = "hero") {
+                HyperGroup(Modifier.padding(horizontal = 16.dp)) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("预计总利润", color = TextSecondary, fontSize = 12.sp)
+                        Spacer(Modifier.height(4.dp))
                         Text(
-                            fmtMoney(calc.estimatedProfitCents),
-                            color = TextPrimary,
-                            fontSize = 20.sp,
+                            fmtMoney(totalProfit),
+                            color = if (totalProfit >= 0) TextPrimary else Red,
+                            fontSize = 30.sp,
                             fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
-                        Text("未结清订单", color = TextTertiary, fontSize = 10.5.sp, modifier = Modifier.padding(top = 2.dp))
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text("已结清利润", color = TextSecondary, fontSize = 12.sp)
+                        Spacer(Modifier.height(6.dp))
                         Text(
-                            fmtMoney(calc.settledProfitCents),
-                            color = Green,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            "未结清预计 ${fmtMoney(calc.estimatedProfitCents)} · 已结清 ${fmtMoney(calc.settledProfitCents)}",
+                            color = TextSecondary,
+                            fontSize = 12.sp,
                         )
-                        Text("已回款订单", color = TextTertiary, fontSize = 10.5.sp, modifier = Modifier.padding(top = 2.dp))
+                    }
+                    HyperDivider()
+                    Row(
+                        Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        MetricCell("合同总额", fmtMoney(calc.contractTotalCents), Modifier.weight(1f))
+                        MetricCell("已到账", fmtMoney(calc.receivedCents), Modifier.weight(1f))
+                        MetricCell(
+                            "待付佣金",
+                            fmtMoney(calc.commissionOwedCents),
+                            Modifier.weight(1f),
+                            valueColor = if (calc.commissionOwedCents > 0) Amber else TextPrimary,
+                        )
                     }
                 }
-                HorizontalDivider(color = DividerLine, modifier = Modifier.padding(vertical = 12.dp))
-                InfoRow("项目状态", ProjectStatus.label(project.status))
-                InfoRow("默认佣金比例", fmtRate(project.commissionRate))
-                InfoRow("订单数量", "${calc.orderCount} 笔（进行中 ${calc.activeCount} 笔 · 已完成 ${calc.completedCount} 笔 · 已结清 ${calc.settledCount} 笔）")
-                InfoRow("合同总金额", fmtMoney(calc.contractTotalCents))
-                InfoRow("已到账", fmtMoney(calc.receivedCents))
-                InfoRow("平台待放款", fmtMoney(calc.platformPendingCents))
-                InfoRow("客户待付款", fmtMoney(calc.receivableCents))
-                InfoRow("订单直接成本（已支付）", fmtMoney(calc.costCents))
-                InfoRow("已退款", fmtMoney(calc.refundCents))
-                InfoRow("待付佣金", fmtMoney(calc.commissionOwedCents))
-                InfoRow("累计收入（已结清合同额）", fmtMoney(calc.incomeCents))
-                Text(
-                    "项目利润只扣订单直接成本、应计佣金与平台手续费，不扣账号运营成本（运营成本只记在账号下，不重复扣）。",
-                    fontSize = 11.sp, color = TextTertiary, lineHeight = 15.sp, modifier = Modifier.padding(top = 6.dp),
-                )
             }
 
-            // 订单列表
-            SectionHeader("订单（${orders.size}）", action = { LinkText("新建订单", onAddOrder) })
+            item(key = "stats_title") { HyperSectionTitle("经营数据") }
+            item(key = "stats") {
+                HyperGroup(Modifier.padding(horizontal = 16.dp)) {
+                    HyperRow("合同总金额", value = fmtMoney(calc.contractTotalCents), valueBold = true, showDivider = true)
+                    HyperRow("已到账", value = fmtMoney(calc.receivedCents), showDivider = true)
+                    HyperRow(
+                        "平台待放款",
+                        value = fmtMoney(calc.platformPendingCents),
+                        valueColor = if (calc.platformPendingCents > 0) Amber else TextPrimary,
+                        showDivider = true,
+                    )
+                    HyperRow("客户待付款", value = fmtMoney(calc.receivableCents), showDivider = true)
+                    HyperRow("订单直接成本（已支付）", value = fmtMoney(calc.costCents), showDivider = true)
+                    HyperRow(
+                        "已退款",
+                        value = fmtMoney(calc.refundCents),
+                        valueColor = if (calc.refundCents > 0) Red else TextPrimary,
+                        showDivider = true,
+                    )
+                    HyperRow(
+                        "已结清利润",
+                        value = fmtMoney(calc.settledProfitCents),
+                        valueColor = if (calc.settledProfitCents >= 0) Green else Red,
+                        valueBold = true,
+                        showDivider = true,
+                    )
+                    HyperRow(
+                        "待付佣金",
+                        value = fmtMoney(calc.commissionOwedCents),
+                        valueColor = if (calc.commissionOwedCents > 0) Amber else TextPrimary,
+                        showDivider = true,
+                    )
+                    HyperRow(
+                        "订单数量",
+                        value = "${calc.orderCount} 笔",
+                        subtitle = "进行中 ${calc.activeCount} 笔 · 已完成 ${calc.completedCount} 笔 · 已结清 ${calc.settledCount} 笔",
+                        showDivider = true,
+                    )
+                    HyperRow("项目状态", value = ProjectStatus.label(project.status))
+                }
+            }
+
+            item(key = "info_title") { HyperSectionTitle("项目信息") }
+            item(key = "info") {
+                HyperGroup(Modifier.padding(horizontal = 16.dp)) {
+                    HyperRow("所属账号", value = accountNameOf(project.accountId, accounts), showDivider = true)
+                    HyperRow("项目编号", value = project.code.ifBlank { "未编号" }, showDivider = true)
+                    HyperRow("创建日期", value = project.createdAt.ifBlank { "未填写" }, showDivider = true)
+                    HyperRow(
+                        "默认佣金比例",
+                        value = fmtRate(project.commissionRate),
+                        valueBold = true,
+                        showDivider = project.description.isNotBlank(),
+                    )
+                    if (project.description.isNotBlank()) {
+                        Column(Modifier.padding(horizontal = 16.dp, vertical = 13.dp)) {
+                            Text("项目描述", color = TextSecondary, fontSize = 12.sp)
+                            Spacer(Modifier.height(4.dp))
+                            Text(project.description, color = TextPrimary, fontSize = 14.sp, lineHeight = 20.sp)
+                        }
+                    }
+                }
+            }
+
+            item(key = "orders_title") {
+                HyperSectionTitle(
+                    "订单（${orders.size}）",
+                    actionText = "新建订单",
+                    onAction = onAddOrder,
+                )
+            }
             if (orders.isEmpty()) {
-                AppCard(padding = 18.dp) {
-                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("这个项目还没有订单", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                        Text(
-                            "订单会继承项目的默认佣金比例，之后可单独修改",
-                            color = TextTertiary,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(top = 4.dp),
+                item(key = "orders_empty") {
+                    HyperGroup(Modifier.padding(horizontal = 16.dp)) {
+                        HyperRow(
+                            title = "还没有订单",
+                            subtitle = "点击右上角「新建订单」记录第一笔生意",
+                            onClick = onAddOrder,
                         )
-                        LinkText("新建订单", onAddOrder, Modifier.padding(top = 4.dp))
                     }
                 }
             } else {
-                orders.forEachIndexed { idx, o ->
+                itemsIndexed(orders, key = { _, o -> o.id }) { idx, o ->
                     val oc = remember(o, costs, payments, commissions, refunds) {
                         calcOrder(o, costs, payments, commissions, refunds)
                     }
-                    Box(Modifier.padding(bottom = 10.dp)) {
-                        OrderSummaryCard(
-                            order = o,
-                            calc = oc,
-                            projectName = project.name,
-                            onClick = { onOpenOrder(o.id) },
-                            showProject = false,
-                            trailing = {
-                                Box {
-                                    IconButton(onClick = { menuFor = o.id }, modifier = Modifier.size(32.dp)) {
-                                        Icon(
-                                            Icons.Outlined.MoreVert,
-                                            contentDescription = "调整订单顺序",
-                                            tint = TextSecondary,
-                                            modifier = Modifier.size(19.dp),
-                                        )
-                                    }
-                                    DropdownMenu(
-                                        expanded = menuFor == o.id,
-                                        onDismissRequest = { menuFor = null },
-                                        containerColor = CardBg,
-                                    ) {
-                                        SortMenuItems(index = idx, last = orders.lastIndex, onMove = { to ->
-                                            menuFor = null
-                                            LedgerStore.moveOrderWithinProject(projectId, idx, to)
-                                        })
-                                    }
+                    Row(
+                        Modifier
+                            .padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(CardBg)
+                            .clickable { onOpenOrder(o.id) }
+                            .padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f).padding(end = 6.dp)) {
+                            Text(
+                                o.name.ifBlank { "未命名订单" },
+                                color = TextPrimary,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                o.id,
+                                color = TextTertiary,
+                                fontSize = 11.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.height(7.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                BizChip(o.bizStatus)
+                                FundChip(oc.fund.status)
+                                if (oc.commission.status != CommissionStatus.NONE) {
+                                    CommissionChip(oc.commission.status)
                                 }
-                            },
-                        )
+                            }
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                fmtMoney(o.contractCents),
+                                color = TextPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            val p = if (oc.countedSettled) oc.settledProfitCents else oc.estimatedProfitCents
+                            Text(
+                                (if (oc.countedSettled) "已结清 " else "预计 ") + fmtMoney(p),
+                                color = if (p >= 0) Green else Red,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                            )
+                        }
+                        Box {
+                            Box(
+                                Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        menuFor = o.id
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Outlined.MoreVert,
+                                    contentDescription = "调整订单顺序",
+                                    tint = TextTertiary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = menuFor == o.id,
+                                onDismissRequest = { menuFor = null },
+                                containerColor = CardBg,
+                            ) {
+                                SortMenuItems(index = idx, last = orders.lastIndex) { to ->
+                                    menuFor = null
+                                    LedgerStore.moveOrderWithinProject(projectId, idx, to)
+                                }
+                            }
+                        }
                     }
                 }
             }
 
-            // 历史手工流水
-            SectionHeader("历史手工流水", action = { LinkText("记一笔", { showAddEntry = true }) })
-            if (entries.isEmpty()) {
-                Text(
-                    "旧版手工流水（如有）会保留在这里，不参与新订单利润统计。",
-                    color = TextTertiary,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp),
+            item(key = "payments_title") { HyperSectionTitle("回款情况") }
+            item(key = "payments") {
+                HyperGroup(Modifier.padding(horizontal = 16.dp)) {
+                    if (projectPayments.isEmpty()) {
+                        HyperRow(title = "暂无回款记录", subtitle = "在订单详情里登记收款或平台放款")
+                    } else {
+                        projectPayments.forEachIndexed { i, p ->
+                            val net = if (p.received) p.amountCents - effectiveFee(p) else p.amountCents
+                            val orderName = orderNames[p.orderId] ?: "未知订单"
+                            val sub = buildString {
+                                append(p.date)
+                                if (p.received) {
+                                    append(" · 已到账 ")
+                                    append(p.receivedDate.ifBlank { p.date })
+                                    if (p.platformFeeCents > 0L) {
+                                        append(" · 手续费 ")
+                                        append(fmtMoney(effectiveFee(p)))
+                                    }
+                                } else {
+                                    append(" · 平台待放款")
+                                }
+                            }
+                            HyperRow(
+                                title = "$orderName · ${p.label.ifBlank { if (p.type == PaymentType.PLATFORM) "平台收款" else "货款" }}",
+                                subtitle = sub,
+                                value = fmtMoney(net),
+                                valueColor = if (p.received) TextPrimary else Amber,
+                                onClick = { onOpenOrder(p.orderId) },
+                                showDivider = i != projectPayments.lastIndex,
+                            )
+                        }
+                    }
+                }
+            }
+
+            item(key = "commission_title") { HyperSectionTitle("佣金情况") }
+            item(key = "commission") {
+                HyperGroup(Modifier.padding(horizontal = 16.dp)) {
+                    if (commissionRows.isEmpty()) {
+                        HyperRow(title = "暂无佣金记录", subtitle = "订单产生佣金或登记支付后显示在这里")
+                    } else {
+                        commissionRows.forEachIndexed { i, (o, oc) ->
+                            HyperRow(
+                                title = o.name.ifBlank { "未命名订单" },
+                                subtitle = "应计 ${fmtMoney(oc.commission.dueCents)} · 已付 ${fmtMoney(oc.commission.paidCents)}",
+                                value = "待付 ${fmtMoney(oc.commission.unpaidCents)}",
+                                valueColor = if (oc.commission.unpaidCents > 0) Amber else TextSecondary,
+                                onClick = { onOpenOrder(o.id) },
+                                showDivider = i != commissionRows.lastIndex,
+                            )
+                        }
+                    }
+                }
+            }
+
+            item(key = "entry_title") {
+                HyperSectionTitle(
+                    "历史手工流水",
+                    actionText = "记一笔",
+                    onAction = { showAddEntry = true },
                 )
-            } else {
-                AppCard(padding = 6.dp) {
-                    entries.forEachIndexed { i, e ->
-                        if (i > 0) HorizontalDivider(color = DividerLine, modifier = Modifier.padding(horizontal = 10.dp))
-                        EntryRow(e, onDelete = { entryToDelete = e })
+            }
+            item(key = "entry") {
+                HyperGroup(Modifier.padding(horizontal = 16.dp)) {
+                    if (entries.isEmpty()) {
+                        HyperRow(
+                            title = "暂无手工流水",
+                            subtitle = "旧版手工流水（如有）会保留在这里，不参与新订单利润统计",
+                        )
+                    } else {
+                        entries.forEachIndexed { i, e ->
+                            val income = e.type == "income"
+                            HyperRow(
+                                title = e.category.ifBlank { if (income) "收入" else "支出" },
+                                subtitle = listOf(e.date, e.platform, e.note).filter { it.isNotBlank() }
+                                    .joinToString(" · "),
+                                value = (if (income) "+" else "-") + fmtMoney(yuanToCents(e.amount)),
+                                valueColor = if (income) Green else Red,
+                                showDivider = i != entries.lastIndex,
+                                trailing = {
+                                    HyperIconButton(
+                                        Icons.Outlined.Delete,
+                                        "删除手工流水",
+                                        { entryToDelete = e },
+                                        tint = TextTertiary,
+                                        background = Color.Transparent,
+                                    )
+                                },
+                            )
+                        }
                     }
                 }
             }
 
-            Spacer(Modifier.height(20.dp))
-            DangerButton(
-                text = "删除项目",
-                onClick = { confirmDelete = true },
-                modifier = Modifier.fillMaxWidth(),
-                compact = false,
-            )
+            item(key = "delete") {
+                Box(
+                    Modifier
+                        .padding(start = 16.dp, end = 16.dp, top = 14.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(CardBg)
+                        .clickable { confirmDelete = true }
+                        .padding(vertical = 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("删除项目", color = Red, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                }
+            }
         }
     }
 
@@ -281,8 +486,8 @@ fun ProjectDetailScreen(
         EntryDialog(
             projectId = projectId,
             onDismiss = { showAddEntry = false },
-            onSave = { e ->
-                LedgerStore.addEntry(e)
+            onSave = {
+                LedgerStore.addEntry(it)
                 showAddEntry = false
             },
         )
@@ -301,61 +506,21 @@ fun ProjectDetailScreen(
 }
 
 @Composable
-private fun EntryRow(e: Entry, onDelete: () -> Unit) {
-    val income = e.type == "income"
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                e.category.ifBlank { if (income) "收入" else "支出" },
-                color = TextPrimary,
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val sub = listOfNotNull(
-                e.date.takeIf { it.isNotBlank() },
-                e.platform.takeIf { it.isNotBlank() },
-                e.note.takeIf { it.isNotBlank() },
-            ).joinToString(" · ")
-            if (sub.isNotBlank()) {
-                Text(sub, color = TextSecondary, fontSize = 11.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
-            }
-        }
-        Text(
-            (if (income) "+" else "-") + fmtMoney(yuanToCents(e.amount)),
-            color = if (income) Green else Red,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(start = 8.dp),
-        )
-        IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
-            Icon(Icons.Outlined.Delete, contentDescription = "删除手工流水", tint = TextTertiary, modifier = Modifier.size(17.dp))
-        }
-    }
-}
-
-@Composable
 private fun EntryDialog(projectId: String, onDismiss: () -> Unit, onSave: (Entry) -> Unit) {
-    var typeIndex by remember { mutableIntStateOf(0) }
+    var typeIndex by remember { mutableStateOf(0) }
     var amount by remember { mutableStateOf("") }
     var date by remember { mutableStateOf(today()) }
     var category by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var tip by remember { mutableStateOf<String?>(null) }
 
-    AppDialog(
-        title = "记一笔手工流水",
+    QuickSheet(
         onDismiss = onDismiss,
+        title = "记一笔手工流水",
         confirmText = "保存",
         onConfirm = {
             val cents = parseYuanToCents(amount)
-            if (cents == null || cents <= 0L) {
+            if (cents == null || cents <= 0) {
                 tip = "请输入大于 0 的金额"
             } else {
                 onSave(
@@ -367,17 +532,23 @@ private fun EntryDialog(projectId: String, onDismiss: () -> Unit, onSave: (Entry
                         time = nowStamp(),
                         category = category.trim(),
                         note = note.trim(),
-                    )
+                    ),
                 )
             }
         },
     ) {
-        Text("用于保留旧版手工流水，不计入订单利润统计。", color = TextTertiary, fontSize = 12.sp)
-        Segmented(options = listOf("支出", "收入"), selected = typeIndex, onSelect = { typeIndex = it })
-        ZhileField(amount, { amount = it; tip = null }, "金额（元）", keyboardType = KeyboardType.Decimal, placeholder = "0.00")
-        ZhileDateField("日期", date, { date = it })
-        ZhileField(category, { category = it }, "分类（选填）", placeholder = "如：材料、快递、其他收入")
-        ZhileField(note, { note = it }, "备注（选填）", singleLine = false, minLines = 2)
-        if (tip != null) Text(tip.orEmpty(), color = Red, fontSize = 12.sp)
+        Text("手工流水仅作历史记录保留，不参与新订单的利润统计。", color = TextSecondary, fontSize = 12.sp)
+        Segmented(listOf("支出", "收入"), typeIndex, { typeIndex = it })
+        ZhileField(
+            value = amount,
+            onValueChange = { amount = it; tip = null },
+            label = "金额（元）",
+            placeholder = "0.00",
+            keyboardType = KeyboardType.Decimal,
+        )
+        ZhileDateField(label = "日期", value = date, onChange = { date = it })
+        ZhileField(value = category, onValueChange = { category = it }, label = "分类（选填）", placeholder = "如：材料、人工、其他")
+        ZhileField(value = note, onValueChange = { note = it }, label = "备注（选填）", placeholder = "补充说明")
+        if (tip != null) Text(tip!!, color = Red, fontSize = 12.sp)
     }
 }

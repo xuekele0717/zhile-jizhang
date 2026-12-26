@@ -1,7 +1,6 @@
 package com.zhile.jizhang.ui.screens
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,7 +15,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -30,11 +28,12 @@ import com.zhile.jizhang.data.rateEditText
 import com.zhile.jizhang.data.today
 import com.zhile.jizhang.data.yuanToCents
 import com.zhile.jizhang.ui.theme.DangerButton
-import com.zhile.jizhang.ui.theme.PageHeader
+import com.zhile.jizhang.ui.theme.HyperGroup
+import com.zhile.jizhang.ui.theme.HyperSectionTitle
+import com.zhile.jizhang.ui.theme.HyperTopBar
 import com.zhile.jizhang.ui.theme.PrimaryButton
 import com.zhile.jizhang.ui.theme.Red
 import com.zhile.jizhang.ui.theme.ScreenPadding
-import com.zhile.jizhang.ui.theme.SectionHeader
 import com.zhile.jizhang.ui.theme.Segmented
 import com.zhile.jizhang.ui.theme.TextSecondary
 import com.zhile.jizhang.ui.theme.ZhileDateField
@@ -90,50 +89,60 @@ fun AccountEditScreen(accountId: String?, onClose: () -> Unit, onSaved: (String)
         onClose()
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(ScreenPadding)) {
-        PageHeader(
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(ScreenPadding),
+    ) {
+        HyperTopBar(
             title = if (existing == null) "新建账号" else "编辑账号",
             subtitle = "账号是项目与运营成本的归属；停用后保留全部历史",
             onBack = onClose,
         )
+        Spacer(Modifier.height(8.dp))
         tip?.let {
             Text(it, color = Red, fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp))
-            Spacer(Modifier.height(0.dp))
         }
-        SectionHeader("账号信息")
-        ZhileField(name, { name = it }, "账号名称")
-        Spacer(Modifier.height(10.dp))
-        ZhileField(code, { code = it }, "账号编号", supporting = "自动生成，可修改；用于区分不同运营账号")
-        Spacer(Modifier.height(10.dp))
-        ZhileDateField("启用日期", startDate, { startDate = it })
-        Spacer(Modifier.height(12.dp))
-        Text("账号状态", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary)
-        Spacer(Modifier.height(6.dp))
+        HyperGroup {
+            ZhileField(name, { name = it }, "账号名称")
+            Spacer(Modifier.height(10.dp))
+            ZhileField(code, { code = it }, "账号编号", supporting = "自动生成，可修改；用于区分不同运营账号")
+            Spacer(Modifier.height(10.dp))
+            ZhileDateField("启用日期", startDate, { startDate = it })
+        }
+        Spacer(Modifier.height(14.dp))
+        Text("账号状态", fontSize = 12.sp, color = TextSecondary, modifier = Modifier.padding(bottom = 6.dp))
         Segmented(
             options = statuses.map { AccountStatus.label(it) },
             selected = statuses.indexOf(status).coerceAtLeast(0),
             onSelect = { status = statuses[it] },
         )
-        Spacer(Modifier.height(12.dp))
-        ZhileField(
-            priceText, { priceText = it }, "默认补单单价（元/次）",
-            singleLine = true, keyboardType = KeyboardType.Decimal,
-            supporting = "只影响之后新建的补单记录；已保存的记录保留当时单价",
-        )
-        Spacer(Modifier.height(10.dp))
-        ZhileField(note, { note = it }, "备注", singleLine = false, minLines = 2)
-        Spacer(Modifier.height(18.dp))
-        Row(Modifier.fillMaxWidth()) {
-            PrimaryButton("保存账号", { save() }, Modifier.weight(1f))
+        Spacer(Modifier.height(14.dp))
+        HyperGroup {
+            ZhileField(
+                priceText, { priceText = it }, "默认补单单价（元/次）",
+                singleLine = true, keyboardType = KeyboardType.Decimal,
+                supporting = "只影响之后新建的补单记录；已保存的记录保留当时单价",
+            )
+            Spacer(Modifier.height(10.dp))
+            ZhileField(note, { note = it }, "备注", singleLine = false, minLines = 2)
         }
+        Spacer(Modifier.height(18.dp))
+        PrimaryButton("保存账号", { save() }, Modifier.fillMaxWidth())
         if (existing != null) {
             Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth()) {
-                DangerButton("停用账号", {
-                    LedgerStore.updateAccount(existing.copy(status = AccountStatus.DISABLED))
-                    onClose()
-                }, Modifier.weight(1f))
-            }
+            DangerButton("停用账号", {
+                LedgerStore.updateAccount(existing.copy(status = AccountStatus.DISABLED))
+                onClose()
+            }, Modifier.fillMaxWidth())
+            HyperSectionTitle("说明")
+            Text(
+                "停用账号后历史项目、订单与运营成本仍会保留在账本里；需要再次使用时可在账号详情里恢复为运营中。",
+                color = TextSecondary,
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+            )
         }
         Spacer(Modifier.height(24.dp))
     }
