@@ -34,7 +34,8 @@ cd "$ROOT"
 # 3) 改名并复制到根目录
 OUT="zhile-${NEWVN}-b${NEWVC}.apk"
 cp "compose/$APK" "$OUT"
-cp "compose/$APK" zhile-latest.apk
+# 根目录只保留最近 5 个版本的 APK（zhile-<版本>-b<code>.apk），更早的删掉
+ls -1 zhile-*-b*.apk 2>/dev/null | sed -E 's/.*-b([0-9]+)\.apk$/\1 &/' | sort -rn | awk 'NR>5{ $1=""; sub(/^ /,""); print }' | while read -r old; do rm -f "$old"; done
 SIZE=$(stat -c%s "$OUT" 2>/dev/null || stat -f%z "$OUT")
 echo "成品：$OUT（$((SIZE / 1048576)) MB）"
 
