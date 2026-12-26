@@ -1,7 +1,1 @@
-{
-  "versionCode": 26,
-  "versionName": "3.2.20",
-  "apk": "zhile-latest.apk",
-  "notes": "我的页调整：更新入口移到外观设置下方，去掉个人资料，默认佣金比例收起；修复 App 内更新下载",
-  "sizeMb": 12.59
-}
+{"versionCode": 27, "versionName": "3.2.21", "apk": "zhile-latest.apk", "notes": "店铺支持自定义头像（相册图片/文字/背景色），补单默认次数改为1次直接保存", "sizeMb": 12.6}
