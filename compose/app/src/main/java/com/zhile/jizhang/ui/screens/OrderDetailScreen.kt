@@ -1147,7 +1147,6 @@ private fun CopyTemplateRow(
                 .padding(vertical = 4.dp),
         ) {
             Text(title, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-            Text("点标题修改文案", color = TextTertiary, fontSize = 11.5.sp, lineHeight = 15.sp)
         }
         Spacer(Modifier.width(10.dp))
         SecondaryButton("复制", {
