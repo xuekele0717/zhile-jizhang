@@ -49,6 +49,14 @@ versionCode: ${NEWVC}" || {
     gh release upload "$TAG" "$OUT" --repo xuekele0717/zhile-jizhang --clobber
 }
 
+# 4.5) 上传到 Cloudflare R2 稳定下载桶（只保留最近 5 个版本）
+PY="${PYTHON_BIN:-python}"
+if command -v "$PY" >/dev/null 2>&1; then
+  "$PY" "$ROOT/r2_publish.py" "$OUT" "$NEWVN" "$NEWVC" "$NOTE" || echo "⚠ R2 发布失败（不影响 GitHub Release）"
+else
+  echo "⚠ 未找到 python，跳过 R2 发布"
+fi
+
 echo ""
 echo "已发布：https://github.com/xuekele0717/zhile-jizhang/releases/tag/${TAG}"
 echo "手机端：App → 设置 → 检查更新 → 下载并安装"
