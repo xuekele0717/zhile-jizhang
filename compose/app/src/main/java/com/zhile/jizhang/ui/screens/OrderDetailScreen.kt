@@ -201,6 +201,20 @@ fun OrderDetailScreen(
         Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
     }
 
+    // 需求单模板 / 空白确认单：点名标题可修改文案，按订单记住；未改过时用默认模板
+    val prefs = remember { context.getSharedPreferences("zhile_copy_text", Context.MODE_PRIVATE) }
+    var templateText by remember {
+        mutableStateOf(prefs.getString("tpl_${order.id}", null) ?: REQUIREMENT_TEMPLATE_TEXT)
+    }
+    var blankConfirmText by remember {
+        mutableStateOf(
+            prefs.getString("confirm_${order.id}", null)
+                ?: (REQUIREMENT_TEMPLATE_HEADER + "\n" + REQUIREMENT_TEMPLATE_BODY),
+        )
+    }
+    var editingName by remember { mutableStateOf<String?>(null) }
+    var editingText by remember { mutableStateOf("") }
+
     fun copyToClipboard(text: String, okMsg: String) {
         try {
             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -395,35 +409,25 @@ fun OrderDetailScreen(
 
         DetailSection(
             title = "一键复制",
-            tag = "派单文案 · 课设需求单",
+            tag = "需求单模板 · 空白确认单 · 派单文案",
             expanded = true,
             onToggle = {},
         ) {
+            CopyTemplateRow("需求单模板", templateText) {
+                editingName = "需求单模板"; editingText = templateText
+            }
+            CopyTemplateRow("复制空白确认单", blankConfirmText) {
+                editingName = "复制空白确认单"; editingText = blankConfirmText
+            }
+            Spacer(Modifier.height(8.dp))
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 SecondaryButton("复制派单文案", { copyDispatch() }, Modifier.weight(1f))
                 SecondaryButton("复制课设需求单", { copyRequirement() }, Modifier.weight(1f))
             }
-            Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                SecondaryButton("复制需求单模板", {
-                    copyToClipboard(REQUIREMENT_TEMPLATE_TEXT, "已复制需求单模板")
-                }, Modifier.weight(1f))
-                SecondaryButton("复制空白确认单", {
-                    copyToClipboard(REQUIREMENT_TEMPLATE_HEADER + "\n" + REQUIREMENT_TEMPLATE_BODY, "已复制空白确认单")
-                }, Modifier.weight(1f))
-            }
-            Text(
-                "派单文案按订单自动生成（序号、群名、专业、交付时间、成本、总款、归属），群名可在订单编辑里改；课设需求单为 1~8 条固定格式，点「复制课设需求单」时如未填写会先弹出填写。",
-                color = TextTertiary,
-                fontSize = 11.5.sp,
-                lineHeight = 16.sp,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-            )
+            Spacer(Modifier.height(6.dp))
         }
 
         DetailSection(
@@ -808,6 +812,31 @@ fun OrderDetailScreen(
             },
         )
     }
+    val editKind = editingName
+    if (editKind != null) {
+        AppDialog(
+            title = editKind,
+            onDismiss = { editingName = null },
+            confirmText = "保存",
+            confirmEnabled = editingText.isNotBlank(),
+            onConfirm = {
+                if (editKind == "需求单模板") {
+                    templateText = editingText
+                    prefs.edit().putString("tpl_${order.id}", editingText).apply()
+                } else {
+                    blankConfirmText = editingText
+                    prefs.edit().putString("confirm_${order.id}", editingText).apply()
+                }
+                editingName = null
+                toast("已保存")
+            },
+        ) {
+            ZhileField(
+                editingText, { editingText = it }, "文案内容",
+                singleLine = false, minLines = 10,
+            )
+        }
+    }
 }
 
 @Composable
@@ -1099,6 +1128,36 @@ private fun DetailSection(
 }
 
 /** 键值行：左侧标签 + 右侧值，可点击 */
+@Composable
+private fun CopyTemplateRow(
+    title: String,
+    text: String,
+    onEdit: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onEdit)
+                .padding(vertical = 4.dp),
+        ) {
+            Text(title, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Text("点标题修改文案", color = TextTertiary, fontSize = 11.5.sp, lineHeight = 15.sp)
+        }
+        Spacer(Modifier.width(10.dp))
+        SecondaryButton("复制", {
+            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("zhile_copy", text))
+            Toast.makeText(ctx, "已复制$title", Toast.LENGTH_SHORT).show()
+        }, Modifier.width(72.dp))
+    }
+}
+
 @Composable
 private fun KV(
     key: String,
