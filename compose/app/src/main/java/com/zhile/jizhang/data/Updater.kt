@@ -16,6 +16,7 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * 检查更新：从 GitHub Releases 读取最新版本，比对 versionCode，
@@ -176,10 +177,26 @@ object Updater {
     ) {
         val app = ctx.applicationContext
         io.execute {
-            val picked = pickDownloadUrl(avail)
-            val id = if (picked != null) enqueue(app, picked.first, picked.second, fileName) else -1L
-            main.post { onStart(id > 0) }
+            val candidates = downloadCandidates(avail)
+            val first = pickDownloadUrl(avail)
+            val startAt = if (first == null) 0 else candidates.indexOf(first).coerceAtLeast(0)
+            val queue = candidates.drop(startAt).ifEmpty { candidates }
+            val started = if (queue.isNotEmpty()) enqueue(app, queue, fileName) else -1L
+            main.post { onStart(started > 0) }
         }
+    }
+
+    /** 所有可尝试的下载线路，按「镜像优先、GitHub 直链兜底」排序。 */
+    private fun downloadCandidates(avail: Result.Available): List<Pair<String, String?>> {
+        val raw = avail.apkUrl.removePrefix("https://").removePrefix("http://")
+        val out = ArrayList<Pair<String, String?>>()
+        out.add("https://gh-proxy.com/https://$raw" to null)
+        out.add("https://ghproxy.net/https://$raw" to null)
+        out.add("https://ghfast.top/https://$raw" to null)
+        out.add("https://ghproxy.cc/https://$raw" to null)
+        if (avail.apkApiUrl.isNotBlank()) out.add(avail.apkApiUrl to "application/octet-stream")
+        out.add(avail.apkUrl to null)
+        return out
     }
 
     /**
@@ -187,13 +204,7 @@ object Updater {
      * 选最快的一条；都失败返回 null。测试窗口约 3.4 秒，不会让下载启动等太久。
      */
     private fun pickDownloadUrl(avail: Result.Available): Pair<String, String?>? {
-        val candidates = ArrayList<Pair<String, String?>>()
-        candidates.add("https://gh-proxy.com/" + avail.apkUrl to null)
-        candidates.add("https://ghproxy.net/" + avail.apkUrl to null)
-        candidates.add("https://ghfast.top/" + avail.apkUrl to null)
-        candidates.add("https://ghproxy.cc/" + avail.apkUrl to null)
-        if (avail.apkApiUrl.isNotBlank()) candidates.add(avail.apkApiUrl to "application/octet-stream")
-        candidates.add(avail.apkUrl to null)
+        val candidates = downloadCandidates(avail)
 
         val scores = java.util.concurrent.ConcurrentHashMap<Int, Long>()
         candidates.forEachIndexed { i, (url, accept) ->
@@ -261,41 +272,53 @@ object Updater {
         }
     }
 
-    private fun enqueue(ctx: Context, url: String, accept: String?, fileName: String): Long {
+    private fun enqueue(
+        ctx: Context,
+        candidates: List<Pair<String, String?>>,
+        fileName: String,
+    ): Long {
         return try {
             val dm = ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
             // 每次都删掉旧文件，否则 DownloadManager 会存成 xxx-1.apk
             val dir = File(ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "")
             dir.listFiles()?.forEach { it.delete() }
 
-            val req = DownloadManager.Request(Uri.parse(url))
-                .setTitle(fileName)
-                .setDescription("正在下载新版本")
-                .setNotificationVisibility(
-                    DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
-                )
-                .setDestinationInExternalFilesDir(
-                    ctx, Environment.DIRECTORY_DOWNLOADS, fileName
-                )
-                .setMimeType("application/vnd.android.package-archive")
-                .setAllowedOverMetered(true)
-                .setAllowedOverRoaming(true)
-            if (accept != null) req.addRequestHeader("Accept", accept)
+            val done = AtomicBoolean(false)
+            var currentId = -1L
+            var attempt = 0
 
-            val id = dm.enqueue(req)
+            fun startAttempt(i: Int): Long {
+                val (url, accept) = candidates[i]
+                return DownloadManager.Request(Uri.parse(url))
+                    .setTitle(fileName)
+                    .setDescription("正在下载新版本")
+                    .setNotificationVisibility(
+                        DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+                    )
+                    .setDestinationInExternalFilesDir(
+                        ctx, Environment.DIRECTORY_DOWNLOADS, fileName
+                    )
+                    .setMimeType("application/vnd.android.package-archive")
+                    .setAllowedOverMetered(true)
+                    .setAllowedOverRoaming(true)
+                    .let { req ->
+                        if (accept != null) req.addRequestHeader("Accept", accept)
+                        req
+                    }
+                    .let { dm.enqueue(it) }
+            }
 
-            // 下载完成后调起安装器；失败时给提示
-            val receiver = object : BroadcastReceiver() {
+            val r = object : BroadcastReceiver() {
                 override fun onReceive(c: Context, intent: Intent) {
-                    if (intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1) != id) return
-                    c.unregisterReceiver(this)
+                    if (done.get()) return
+                    if (intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1) != currentId) return
                     val f = File(
                         c.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),
                         fileName
                     )
                     var ok = false
                     try {
-                        dm.query(DownloadManager.Query().setFilterById(id))?.use { cur ->
+                        dm.query(DownloadManager.Query().setFilterById(currentId))?.use { cur ->
                             if (cur.moveToFirst()) {
                                 val i = cur.getColumnIndex(DownloadManager.COLUMN_STATUS)
                                 ok = i >= 0 && cur.getInt(i) == DownloadManager.STATUS_SUCCESSFUL
@@ -304,18 +327,39 @@ object Updater {
                     } catch (_: Exception) {
                     }
                     if (ok && f.exists()) {
+                        done.set(true)
+                        try {
+                            c.unregisterReceiver(this)
+                        } catch (_: Exception) {
+                        }
                         install(c, f)
                     } else {
-                        Toast.makeText(c, "下载失败，请检查网络后重试", Toast.LENGTH_LONG).show()
+                        attempt++
+                        if (attempt < candidates.size) {
+                            try {
+                                dm.remove(currentId)
+                            } catch (_: Exception) {
+                            }
+                            f.delete()
+                            currentId = startAttempt(attempt)
+                        } else {
+                            done.set(true)
+                            try {
+                                c.unregisterReceiver(this)
+                            } catch (_: Exception) {
+                            }
+                            Toast.makeText(c, "下载失败，请检查网络后重试", Toast.LENGTH_LONG).show()
+                        }
                     }
                 }
             }
+
             ctx.registerReceiver(
-                receiver,
+                r,
                 IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
                 Context.RECEIVER_EXPORTED
             )
-            id
+            currentId
         } catch (e: Exception) {
             -1
         }
