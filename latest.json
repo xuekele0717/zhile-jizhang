@@ -1,1 +1,1 @@
-{"versionCode": 40, "versionName": "3.2.34", "apk": "zhile-3.2.34-b40.apk", "jsdelivrCommit": "9299d1f2942841dce67b81b268fd7193e24d403d", "notes": "修复更新：检查更新三源并发不再卡R2；下载走jsDelivr+Pages+R2多线断点续传", "sizeMb": 12.62}
+{"versionCode": 41, "versionName": "3.2.35", "apk": "zhile-3.2.35-b41.apk", "jsdelivrCommit": "7148a1f66e5ca7685695dafc046cb4717d13b333", "notes": "修正利润公式（扣全部成本，60成本利润正确算24）；业务进度增加第6步付佣金；已完成未付佣金显示结佣按钮与待付佣金；佣金状态徽章文案明确；同时含b40更新线路修复", "sizeMb": 12.62}
