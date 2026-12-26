@@ -1,7 +1,7 @@
 {
-  "versionCode": 24,
-  "versionName": "3.2.18",
+  "versionCode": 25,
+  "versionName": "3.2.19",
   "apk": "zhile-latest.apk",
-  "notes": "修复店铺订单串单与孤儿运营成本；修复 App 内更新下载未启动的问题",
+  "notes": "修复 App 内下载不启动；新增各店铺补单去向核对与手动并入，不再自动改补单归属",
   "sizeMb": 12.59
 }
