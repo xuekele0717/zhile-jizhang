@@ -328,6 +328,12 @@ data class Order(
     val updatedAt: String = "",
     val archived: Boolean = false,
     val deletedAt: String = "",
+    /** 订单截图列表（JSON 数组，见 Shot.kt） */
+    val shotsJson: String = "",
+    /** 派单群名（用于复制派单文案） */
+    val groupName: String = "",
+    /** 课设确认需求单（按行保存，用于复制） */
+    val requirement: String = "",
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -348,6 +354,9 @@ data class Order(
         put("updatedAt", updatedAt)
         put("archived", archived)
         put("deletedAt", deletedAt)
+        put("shotsJson", shotsJson)
+        put("groupName", groupName)
+        put("requirement", requirement)
     }
 
     companion object {
@@ -370,6 +379,9 @@ data class Order(
             updatedAt = o.str("updatedAt"),
             archived = o.bl("archived"),
             deletedAt = o.str("deletedAt"),
+            shotsJson = o.str("shotsJson"),
+            groupName = o.str("groupName"),
+            requirement = o.str("requirement"),
         )
     }
 }

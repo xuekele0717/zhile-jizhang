@@ -1,0 +1,119 @@
+package com.zhile.jizhang.data
+
+/**
+ * 生成「派单文案」：与用户群里常用格式保持一致（中文冒号，不带空格）。
+ * 价格/成本/交付日期/类型/归属/群名/序号均取自订单与所属项目。
+ */
+fun buildDispatchText(order: Order, project: Project?, account: Account?): String {
+    val group = order.groupName.ifBlank { order.id }.trim()
+    val category = order.category.ifBlank { project?.category.orEmpty() }.trim().ifBlank { "其它" }
+    val deliver = formatDispatchDeadline(order.deliveredAt)
+    val cost = fmtMoneyNoGroup(order.expectedCostCents)
+    val price = fmtMoneyNoGroup(order.contractCents)
+    val type = when (category) {
+        "机械设计", "土木工程", "数媒" -> "课设"
+        else -> category
+    }
+    val owner = account?.name?.trim().orEmpty()
+    return buildString {
+        appendLine("（派单文案）")
+        appendLine("序号：${orderSeqOf(order, project)}")
+        appendLine("群名：$group")
+        appendLine("专业：$category")
+        appendLine("交付时间：$deliver")
+        appendLine("成本：$cost")
+        appendLine("总款价格：$price")
+        appendLine("类型：$type")
+        appendLine("归属：$owner")
+    }
+}
+
+/** 序号：优先取订单编号 ZLNN-P7-... 中的 P 数字；其次项目编号；最后订单编号 */
+private fun orderSeqOf(order: Order, project: Project?): String {
+    val fromOrder = Regex("P(\\d+)", RegexOption.IGNORE_CASE).find(order.id)?.groupValues?.get(1)
+    if (!fromOrder.isNullOrBlank()) return fromOrder
+    val fromProject = Regex("P(\\d+)", RegexOption.IGNORE_CASE).find(project?.code.orEmpty())?.groupValues?.get(1)
+    if (!fromProject.isNullOrBlank()) return fromProject
+    return order.id
+}
+
+/**
+ * 交付时间：把订单交付日期写成「12月28日22点前」。
+ * 日期格式 yyyy-MM-dd；也兼容已写成「12月28号22点前」的文字。
+ */
+fun formatDispatchDeadline(raw: String): String {
+    val s = raw.trim()
+    if (s.isBlank()) return "待定"
+    val m = Regex("(\\d{4})-(\\d{1,2})-(\\d{1,2})").find(s)
+    if (m != null) {
+        val month = m.groupValues[2].toInt()
+        val day = m.groupValues[3].toInt()
+        val rest = s.substring(m.range.last + 1).trim().trimStart(' ', 'T')
+        val t = Regex("(\\d{1,2}):(\\d{2})").find(rest)
+        if (t != null) {
+            val hh = t.groupValues[1].toInt()
+            val mm = t.groupValues[2]
+            if (hh > 0 || mm != "00") return "${month}月${day}日${hh}点${if (mm == "00") "" else mm + "分"}前"
+            return "${month}月${day}日22点前"
+        }
+        val direct = Regex("(\\d{1,2})点(\\d{1,2})?分?").find(rest)
+        if (direct != null) {
+            val minute = direct.groupValues[2]
+            return "${month}月${day}日${direct.groupValues[1]}点${if (minute.isBlank() || minute == "00") "" else minute + "分"}前"
+        }
+        // 没有具体时间：按惯例写 22 点前
+        return "${month}月${day}日22点前"
+    }
+    // 已经是「12月28号22点前」之类的写法，原样返回
+    return s
+}
+
+private fun fmtMoneyNoGroup(cents: Long): String {
+    val yuan = cents / 100.0
+    return if (yuan == yuan.toLong().toDouble()) yuan.toLong().toString() else String.format("%.2f", yuan)
+}
+
+/** 课设确认需求单：按 1~8 的固定条目生成，空项写「无」 */
+fun buildRequirementText(order: Order): String {
+    val map = HashMap<Int, String>()
+    order.requirement.lines().forEach { line ->
+        val m = Regex("^\\s*(\\d+)[.、：:]\\s*(.*)$").find(line) ?: return@forEach
+        map[m.groupValues[1].toInt()] = m.groupValues[2].trim()
+    }
+    val labels = listOf(
+        1 to "学校+专业",
+        2 to "题目",
+        3 to "什么时候交",
+        4 to "要做什么",
+        5 to "软件+版本",
+        6 to "老师特别要求",
+        7 to "任务书和格式模板",
+        8 to "交付内容",
+    )
+    return buildString {
+        append("【课设确认需求单】")
+        labels.forEach { (i, label) ->
+            append("\n$i.$label：${map[i].orEmpty().ifBlank { "无" }}")
+        }
+    }
+}
+
+/** 把用户粘贴的需求单文本规范成 1~8 行（方便再次复制与编辑） */
+fun normalizeRequirementText(text: String): String {
+    val map = HashMap<Int, String>()
+    text.lines().forEach { line ->
+        val m = Regex("^\\s*(\\d+)[.、：:]\\s*(.*)$").find(line) ?: return@forEach
+        map[m.groupValues[1].toInt()] = m.groupValues[2].trim()
+    }
+    val labels = listOf(
+        1 to "学校+专业",
+        2 to "题目",
+        3 to "什么时候交",
+        4 to "要做什么",
+        5 to "软件+版本",
+        6 to "老师特别要求",
+        7 to "任务书和格式模板",
+        8 to "交付内容",
+    )
+    return labels.joinToString("\n") { (i, label) -> "$i.$label：${map[i].orEmpty()}" }
+}

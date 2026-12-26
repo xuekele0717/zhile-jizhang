@@ -857,6 +857,18 @@ object LedgerStore {
         persist()
     }
 
+    /** 复制派单文案 / 课设需求单时，把内容顺手存进订单，下次可直接再复制 */
+    fun saveOrderCopyFields(orderId: String, groupName: String? = null, requirement: String? = null) {
+        val cur = orderById(orderId) ?: return
+        val next = cur.copy(
+            groupName = groupName ?: cur.groupName,
+            requirement = requirement ?: cur.requirement,
+        )
+        if (next == cur) return
+        orders = orders.map { if (it.id == orderId) next else it }
+        persist()
+    }
+
     fun softDeleteOrder(id: String) {
         val t = nowStamp()
         orders = orders.map { if (it.id == id) it.copy(deletedAt = t, updatedAt = t) else it }

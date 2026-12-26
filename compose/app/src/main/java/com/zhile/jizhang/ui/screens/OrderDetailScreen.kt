@@ -1,8 +1,30 @@
 package com.zhile.jizhang.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import com.zhile.jizhang.ui.theme.SecondaryButton
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.material3.Surface
+import com.zhile.jizhang.ui.theme.AppDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,6 +77,12 @@ import com.zhile.jizhang.data.Order
 import com.zhile.jizhang.data.PaymentRecord
 import com.zhile.jizhang.data.PaymentType
 import com.zhile.jizhang.data.RefundRecord
+import com.zhile.jizhang.data.Shot
+import com.zhile.jizhang.data.ShotStore
+import com.zhile.jizhang.data.buildDispatchText
+import com.zhile.jizhang.data.buildRequirementText
+import com.zhile.jizhang.data.loadShotBitmap
+import com.zhile.jizhang.data.normalizeRequirementText
 import com.zhile.jizhang.data.calcOrder
 import com.zhile.jizhang.data.centsToPlain
 import com.zhile.jizhang.data.effectiveFee
@@ -159,6 +187,7 @@ fun OrderDetailScreen(
     var editingRefund by remember { mutableStateOf<RefundRecord?>(null) }
 
     var infoOpen by rememberSaveable(order.id) { mutableStateOf(false) }
+    var shootOpen by rememberSaveable(order.id) { mutableStateOf(false) }
     var fundsOpen by rememberSaveable(order.id) { mutableStateOf(true) }
     var costsOpen by rememberSaveable(order.id) { mutableStateOf(true) }
     var commOpen by rememberSaveable(order.id) { mutableStateOf(true) }
@@ -166,6 +195,64 @@ fun OrderDetailScreen(
 
     fun toast(msg: String) {
         Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+    }
+
+    fun copyToClipboard(text: String, okMsg: String) {
+        try {
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("知乐记账", text))
+            toast(okMsg)
+        } catch (_: Throwable) {
+            toast("复制失败，请重试")
+        }
+    }
+
+    val shots = Shot.listOf(order.shotsJson)
+    fun updateShots(list: List<Shot>) {
+        val cur = LedgerStore.orderById(orderId) ?: return
+        LedgerStore.updateOrder(cur.copy(shotsJson = if (list.isEmpty()) "" else Shot.toListJson(list)))
+    }
+    fun addShot(uri: Uri) {
+        val cur = LedgerStore.orderById(orderId) ?: return
+        val meta = ShotStore.importImage(context, orderId, uri)
+        if (meta == null) {
+            toast("图片读取失败，请换一张试试")
+            return
+        }
+        val shot = Shot.fromJson(meta)
+        val next = Shot.listOf(cur.shotsJson) + shot
+        LedgerStore.updateOrder(cur.copy(shotsJson = Shot.toListJson(next)))
+        toast("截图已保存")
+    }
+    val pickShot = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        if (!uris.isNullOrEmpty()) uris.forEach { addShot(it) }
+    }
+    var previewShot by remember { mutableStateOf<Shot?>(null) }
+    var copyDialog by remember { mutableStateOf<String?>(null) }
+    var editRequirement by remember { mutableStateOf(false) }
+
+    fun dispatchText() = buildDispatchText(LedgerStore.orderById(orderId) ?: order, project, account)
+    fun requirementText() = buildRequirementText(LedgerStore.orderById(orderId) ?: order)
+
+    fun copyDispatch() {
+        val cur = LedgerStore.orderById(orderId) ?: return
+        val p = LedgerStore.activeProjects().firstOrNull { it.id == cur.projectId }
+        val a = LedgerStore.activeAccounts().firstOrNull { it.id == p?.accountId }
+        val text = buildDispatchText(cur, p, a)
+        if (cur.groupName.isBlank()) LedgerStore.saveOrderCopyFields(orderId, groupName = cur.id)
+        copyToClipboard(text, "已复制派单文案")
+        copyDialog = text
+    }
+
+    fun copyRequirement() {
+        val cur = LedgerStore.orderById(orderId) ?: return
+        if (cur.requirement.isBlank()) {
+            editRequirement = true
+            return
+        }
+        val text = buildRequirementText(cur)
+        copyToClipboard(text, "已复制课设需求单")
+        copyDialog = text
     }
 
     fun advance() {
@@ -298,6 +385,75 @@ fun OrderDetailScreen(
             KV("创建日期", order.createdAt.ifBlank { "—" })
             KV("交付日期", order.deliveredAt.ifBlank { "未交付" })
             if (order.note.isNotBlank()) KV("备注", order.note)
+        }
+
+        DetailSection(
+            title = "一键复制",
+            tag = "派单文案 · 课设需求单",
+            expanded = true,
+            onToggle = {},
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                SecondaryButton("复制派单文案", { copyDispatch() }, Modifier.weight(1f))
+                SecondaryButton("复制课设需求单", { copyRequirement() }, Modifier.weight(1f))
+            }
+            Text(
+                "派单文案按订单自动生成（序号、群名、专业、交付时间、成本、总款、归属），群名可在订单编辑里改；课设需求单为 1~8 条固定格式，点「复制课设需求单」时如未填写会先弹出填写。",
+                color = TextTertiary,
+                fontSize = 11.5.sp,
+                lineHeight = 16.sp,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+            )
+        }
+
+        DetailSection(
+            title = "订单截图",
+            tag = if (shots.isEmpty()) "未上传" else "${shots.size} 张",
+            expanded = shootOpen,
+            onToggle = { shootOpen = !shootOpen },
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SecondaryButton("上传截图", { pickShot.launch("image/*") }, Modifier.weight(1f))
+                if (shots.isNotEmpty()) {
+                    SecondaryButton(
+                        "清空",
+                        {
+                            shots.forEach { ShotStore.deleteFile(context, orderId, it) }
+                            updateShots(emptyList())
+                            toast("已清空截图")
+                        },
+                        Modifier.weight(0.5f),
+                    )
+                }
+            }
+            if (shots.isEmpty()) {
+                HintRow("还没有截图，点「上传截图」从相册选单张或多张，记录派单、聊天、交付凭证。")
+            } else {
+                shots.chunked(3).forEach { rowShots ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        rowShots.forEach { s ->
+                            ShotThumb(orderId, s, Modifier.weight(1f)) { previewShot = s }
+                        }
+                        repeat(3 - rowShots.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+                Text(
+                    "点缩略图可放大预览，预览里可删除；截图存本机应用目录，删除订单时会一并清理。",
+                    color = TextTertiary,
+                    fontSize = 11.5.sp,
+                    lineHeight = 16.sp,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
+                )
+            }
         }
 
         DetailSection(
@@ -473,6 +629,9 @@ fun OrderDetailScreen(
                     }
                 }
             }
+            actions += "复制派单文案" to { copyDispatch() }
+            actions += "复制课设需求单" to { copyRequirement() }
+            actions += "上传截图" to { pickShot.launch("image/*") }
             actions += "登记退款" to { refundSheet = true }
             actions += "取消订单" to { confirmCancel = true }
         } else {
@@ -483,6 +642,8 @@ fun OrderDetailScreen(
                     toast("订单已恢复为「已下单」")
                 }
             }
+            actions += "复制派单文案" to { copyDispatch() }
+            actions += "复制课设需求单" to { copyRequirement() }
         }
         actions += "删除订单" to { confirmDelete = true }
         ActionSheet(
@@ -536,6 +697,7 @@ fun OrderDetailScreen(
             onConfirm = {
                 confirmDelete = false
                 LedgerStore.softDeleteOrder(orderId)
+                ShotStore.deleteAll(context, orderId)
                 onDeleted()
             },
         )
@@ -570,6 +732,198 @@ fun OrderDetailScreen(
     }
     editingRefund?.let { r ->
         RefundSheet(order, r, onDismiss = { editingRefund = null }, onToast = { toast(it) })
+    }
+    previewShot?.let { s ->
+        ShotPreviewDialog(
+            orderId = orderId,
+            shot = s,
+            total = shots.size,
+            onDismiss = { previewShot = null },
+            onDelete = {
+                ShotStore.deleteFile(context, orderId, s)
+                updateShots(Shot.listOf(LedgerStore.orderById(orderId)?.shotsJson.orEmpty()).filter { it.id != s.id })
+                previewShot = null
+                toast("已删除截图")
+            },
+        )
+    }
+    copyDialog?.let { text ->
+        CopyDialog(
+            title = if (text.startsWith("【课设确认需求单】")) "课设确认需求单" else "派单文案",
+            text = text,
+            onDismiss = { copyDialog = null },
+            onCopy = { copyToClipboard(text, "已复制到剪贴板") },
+            onEdit = if (text.startsWith("【课设确认需求单】")) ({ copyDialog = null; editRequirement = true }) else null,
+        )
+    }
+    if (editRequirement) {
+        RequirementDialog(
+            initial = (LedgerStore.orderById(orderId) ?: order).requirement,
+            onDismiss = { editRequirement = false },
+            onSave = { raw ->
+                val norm = normalizeRequirementText(raw)
+                LedgerStore.saveOrderCopyFields(orderId, requirement = norm)
+                editRequirement = false
+                val full = buildRequirementText((LedgerStore.orderById(orderId) ?: order).copy(requirement = norm))
+                copyToClipboard(full, "需求单已保存并复制")
+                copyDialog = full
+            },
+        )
+    }
+}
+
+@Composable
+private fun ShotThumb(orderId: String, shot: Shot, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val context = LocalContext.current
+    val bmp = remember(shot.file) { loadShotBitmap(context, orderId, shot, 360) }
+    Box(
+        modifier
+            .aspectRatio(1f)
+            .clip(RoundedCornerShape(12.dp))
+            .background(SoftBg)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (bmp != null) {
+            Image(
+                bitmap = bmp,
+                contentDescription = "订单截图",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Text("图片丢失", color = TextTertiary, fontSize = 11.sp)
+        }
+    }
+}
+
+@Composable
+private fun ShotPreviewDialog(
+    orderId: String,
+    shot: Shot,
+    total: Int,
+    onDismiss: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val context = LocalContext.current
+    val bmp = remember(shot.file) { loadShotBitmap(context, orderId, shot, 1600) }
+    var confirm by remember { mutableStateOf(false) }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.86f))
+                .padding(12.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "截图预览" + if (shot.addedAt.isNotBlank()) " · ${shot.addedAt}" else "",
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                HyperIconButton(Icons.Outlined.Close, "关闭", onDismiss, background = Color.White.copy(alpha = 0.16f), tint = Color.White)
+            }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .clickable(onClick = onDismiss),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (bmp != null) {
+                    Image(
+                        bitmap = bmp,
+                        contentDescription = "订单截图",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp),
+                    )
+                } else {
+                    Text("图片文件已丢失", color = Color.White, fontSize = 14.sp)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SecondaryButton("返回", onDismiss, Modifier.weight(1f))
+                DangerButton("删除截图", { confirm = true }, Modifier.weight(1f))
+            }
+        }
+    }
+    if (confirm) {
+        ConfirmDialog(
+            title = "删除这张截图？",
+            message = "删除后不可恢复，订单其他内容不受影响。",
+            onDismiss = { confirm = false },
+            confirmText = "删除",
+            onConfirm = {
+                confirm = false
+                onDelete()
+            },
+        )
+    }
+}
+
+@Composable
+private fun CopyDialog(
+    title: String,
+    text: String,
+    onDismiss: () -> Unit,
+    onCopy: () -> Unit,
+    onEdit: (() -> Unit)? = null,
+) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(
+            Modifier.fillMaxSize().imePadding().padding(horizontal = 20.dp, vertical = 32.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(shape = RoundedCornerShape(20.dp), color = CardBg) {
+                Column(Modifier.fillMaxWidth().padding(20.dp)) {
+                    Text(title, color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(12.dp))
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 380.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(SoftBg)
+                            .verticalScroll(rememberScrollState())
+                            .padding(12.dp),
+                    ) {
+                        Text(text, color = TextPrimary, fontSize = 13.5.sp, lineHeight = 21.sp)
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SecondaryButton("关闭", onDismiss, Modifier.weight(1f))
+                        if (onEdit != null) {
+                            SecondaryButton("编辑需求单", onEdit, Modifier.weight(1f))
+                        }
+                        PrimaryButton("再复制一次", onCopy, Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RequirementDialog(
+    initial: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
+    var text by remember { mutableStateOf(initial.ifBlank { "1.学校+专业：\n2.题目：\n3.什么时候交：\n4.要做什么：\n5.软件+版本：\n6.老师特别要求：\n7.任务书和格式模板：\n8.交付内容：" }) }
+    AppDialog(
+        title = "课设确认需求单",
+        onDismiss = onDismiss,
+        confirmText = "保存并复制",
+        onConfirm = { onSave(text) },
+        confirmEnabled = text.isNotBlank(),
+    ) {
+        ZhileField(
+            text, { text = it }, "需求单内容",
+            singleLine = false, minLines = 8,
+            supporting = "每行「序号.项目：内容」，保存时自动按 1~8 条整理并复制",
+        )
     }
 }
 

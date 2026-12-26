@@ -30,6 +30,7 @@ import com.zhile.jizhang.data.accountNameOf
 import com.zhile.jizhang.data.centsToPlain
 import com.zhile.jizhang.data.fmtMoney
 import com.zhile.jizhang.data.normDateOr
+import com.zhile.jizhang.data.normalizeRequirementText
 import com.zhile.jizhang.data.parseYuanToCents
 import com.zhile.jizhang.data.percentOfCents
 import com.zhile.jizhang.data.rateEditText
@@ -134,6 +135,8 @@ fun OrderEditScreen(
     }
     var bizStatus by remember { mutableStateOf(existing?.bizStatus ?: Biz.ORDERED) }
     var note by remember { mutableStateOf(existing?.note ?: "") }
+    var groupName by remember { mutableStateOf(existing?.groupName ?: "") }
+    var requirement by remember { mutableStateOf(existing?.requirement ?: "") }
     var tip by remember { mutableStateOf<String?>(null) }
 
     val contractCents = parseYuanToCents(contractText) ?: 0L
@@ -200,6 +203,8 @@ fun OrderEditScreen(
                 manualCommissionCents = if (mode == CommissionMode.MANUAL) manual else 0L,
                 bizStatus = bizStatus,
                 note = note.trim(),
+                groupName = groupName.trim(),
+                requirement = if (requirement.isBlank()) "" else normalizeRequirementText(requirement),
             )
         if (existing == null) LedgerStore.addOrder(o) else LedgerStore.updateOrder(o)
         onSaved(o.id)
@@ -360,6 +365,22 @@ fun OrderEditScreen(
                 "预计利润 = 合同金额 − 预计总成本 − 应计佣金（平台手续费在实际收款时单独扣减）",
                 fontSize = 12.sp, color = TextSecondary, lineHeight = 17.sp,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+        }
+
+        HyperSectionTitle("派单信息")
+        HyperGroup {
+            ZhileField(
+                groupName, { groupName = it }, "派单群名（选填）",
+                placeholder = "如：ZLNN-P3-2026.12.25，留空则用订单编号",
+                supporting = "复制派单文案时，「群名」一行取这里；其他内容自动按订单生成",
+            )
+            Spacer(Modifier.height(10.dp))
+            ZhileField(
+                requirement, { requirement = it }, "课设确认需求单（选填）",
+                singleLine = false, minLines = 4,
+                placeholder = "1.学校+专业：\n2.题目：\n3.什么时候交：\n4.要做什么：\n5.软件+版本：\n6.老师特别要求：\n7.任务书和格式模板：\n8.交付内容：",
+                supporting = "每行写「序号.项目：内容」，留空的项目复制时显示「无」；可直接粘贴整段需求单",
             )
         }
 
