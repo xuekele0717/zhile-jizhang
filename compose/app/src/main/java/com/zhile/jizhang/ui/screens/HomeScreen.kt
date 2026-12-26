@@ -147,6 +147,27 @@ fun HomeScreen(
             hasData = hasData,
         )
 
+        if (LedgerStore.hasOrphanData()) {
+            HyperGroup(Modifier.padding(horizontal = 16.dp)) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "项目和订单还在，但有效账号不见了。到「我的」里点「修复账号数据」即可找回。",
+                        color = TextSecondary,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    PillButton(text = "去修复", filled = true, onClick = { onGoTab(4) })
+                }
+            }
+        }
+
         SummaryGrid(
             income = fmtMoney(calc.settledProfitCents.coerceAtLeast(0L)),
             expense = fmtMoney(totalExpense),

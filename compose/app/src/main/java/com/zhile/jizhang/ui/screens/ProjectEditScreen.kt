@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,6 +27,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zhile.jizhang.data.LedgerStore
+import com.zhile.jizhang.data.ORDER_CATEGORIES
 import com.zhile.jizhang.data.Project
 import com.zhile.jizhang.data.ProjectStatus
 import com.zhile.jizhang.data.fmtRate
@@ -60,6 +62,13 @@ fun ProjectEditScreen(
     var name by remember { mutableStateOf(existing?.name ?: "") }
     var description by remember { mutableStateOf(existing?.description ?: "") }
     var code by remember { mutableStateOf(existing?.code ?: LedgerStore.nextProjectCode()) }
+    var categoryType by remember { mutableStateOf(existing?.category?.ifBlank { null } ?: ORDER_CATEGORIES.first()) }
+    var createdDate by remember { mutableStateOf(existing?.createdAt?.ifBlank { today() } ?: today()) }
+    var nameEdited by remember { mutableStateOf(existing != null) }
+    val genName = "${code.trim()}-${createdDate.trim().replace("-", ".")}-${categoryType.trim()}"
+    LaunchedEffect(code, createdDate, categoryType, nameEdited) {
+        if (!nameEdited) name = genName
+    }
     var selectedAccountId by remember {
         mutableStateOf(
             existing?.accountId
@@ -68,7 +77,6 @@ fun ProjectEditScreen(
                 ?: "",
         )
     }
-    var createdDate by remember { mutableStateOf(existing?.createdAt?.ifBlank { today() } ?: today()) }
     var status by remember { mutableStateOf(existing?.status ?: ProjectStatus.ACTIVE) }
     var rateText by remember {
         mutableStateOf(rateEditText(existing?.commissionRate ?: LedgerStore.defaultCommissionRate))
@@ -110,6 +118,7 @@ fun ProjectEditScreen(
             name = n,
             description = description.trim(),
             code = c,
+            category = categoryType.trim(),
             accountId = selectedAccountId,
             createdAt = normDateOr(createdDate, today()),
             status = status,
@@ -145,9 +154,17 @@ fun ProjectEditScreen(
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     ZhileField(
                         value = name,
-                        onValueChange = { name = it; tip = null },
+                        onValueChange = { name = it; nameEdited = true; tip = null },
                         label = "项目名称",
-                        placeholder = "如：机械设计课程设计",
+                        placeholder = "如：ZLNN-P4-2026.12.25-机械设计",
+                        supporting = "按「项目编号-日期-类别」自动生成，可手动修改",
+                    )
+                    ZhileDropdown(
+                        label = "项目类别",
+                        value = categoryType,
+                        options = ORDER_CATEGORIES.map { it to it },
+                        onSelect = { categoryType = it; tip = null },
+                        placeholder = "请选择项目类别",
                     )
                     ZhileDropdown(
                         label = "所属账号（必选，且只能属于一个账号）",

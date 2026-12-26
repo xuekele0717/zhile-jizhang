@@ -1,6 +1,6 @@
 {
-  "versionCode": 9,
-  "versionName": "3.2.3",
+  "versionCode": 10,
+  "versionName": "3.2.4",
   "apk": "zhile-latest.apk",
-  "notes": "知乐记账 3.2.3：更新检查改得更稳——启动时没连上 GitHub 不再锁住 6 小时，进设置即可重新查。"
+  "notes": "知乐记账 3.2.4：新增「修复账号数据」一键找回丢失账号；项目名称与编号统一为「ZLNN-P4-2026.12.25-机械设计」格式，可在设置里一键重排老项目。"
 }

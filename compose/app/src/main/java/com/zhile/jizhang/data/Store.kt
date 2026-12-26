@@ -683,8 +683,16 @@ object LedgerStore {
     /** 下一个账号编号：ZH0001、ZH0002… */
     fun nextAccountCode(): String = nextNumericCode("ZH", accounts.map { it.code }, 4)
 
-    /** 下一个项目编号：PJ001、PJ002… */
-    fun nextProjectCode(): String = nextNumericCode("PJ", projects.map { it.code }, 3)
+    /** 下一个项目编号：取已有 ZLNN-P{n} 的最大序号 + 1，全店共用 */
+    fun nextProjectCode(): String {
+        var maxNo = 0
+        for (p in projects) {
+            val m = Regex("^ZLNN-P(\\d+)").find(p.code.trim()) ?: continue
+            val n = m.groupValues[1].toIntOrNull() ?: continue
+            if (n > maxNo) maxNo = n
+        }
+        return "ZLNN-P${maxNo + 1}"
+    }
 
     fun addAccount(a: Account) {
         val t = nowStamp()
@@ -697,7 +705,106 @@ object LedgerStore {
         persist()
     }
 
+    // ---------- 数据自检 / 修复 ----------
+
+    /** 没有任何有效账号（未删除），但还有未删除的项目或订单 = 数据不完整 */
+    fun hasOrphanData(): Boolean {
+        if (activeAccounts().isNotEmpty()) return false
+        return projects.any { it.deletedAt.isBlank() } || orders.any { it.deletedAt.isBlank() }
+    }
+
+    /**
+     * 修复「有效账号没了、项目与订单还在」：
+     * 1. 项目/订单/运营费用指向的账号若被软删除（deletedAt 非空），先恢复回来（重置状态为运营中）；
+     * 2. 指向的账号已不存在（被清掉）的项目与运营费用，自动补一个「恢复账号」把它们挂回去。
+     *
+     * 只新增或恢复账号，不删除任何项目、订单、流水；重复调用无副作用。
+     * @return 恢复/新增的账号数
+     */
+    fun repairOrphanAccounts(): Int {
+        val t = nowStamp()
+        var touched = 0
+
+        // 1) 软删除的账号：只要还被任何未删除的项目 / 订单 / 运营费用引用，就恢复
+        val referenced = HashSet<String>()
+        projects.filter { it.deletedAt.isBlank() }.forEach { if (it.accountId.isNotBlank()) referenced.add(it.accountId) }
+        orders.filter { it.deletedAt.isBlank() }.forEach { o ->
+            projects.firstOrNull { it.id == o.projectId && it.deletedAt.isBlank() }?.let {
+                if (it.accountId.isNotBlank()) referenced.add(it.accountId)
+            }
+        }
+        opCosts.filter { it.deletedAt.isBlank() }.forEach { if (it.accountId.isNotBlank()) referenced.add(it.accountId) }
+        val revived = accounts.map { a ->
+            if (a.deletedAt.isNotBlank() && a.id in referenced) {
+                touched++
+                a.copy(deletedAt = "", status = AccountStatus.ACTIVE, updatedAt = t)
+            } else a
+        }
+        if (revived !== accounts) accounts = revived
+
+        // 2) 仍找不到有效账号的项目 / 运营费用：补一个「恢复账号」
+        val activeIds = activeAccounts().map { it.id }.toSet()
+        val orphanProjects = projects.filter { it.deletedAt.isBlank() && it.accountId !in activeIds }
+        val orphanOpCosts = opCosts.filter {
+            it.deletedAt.isBlank() && (it.accountId.isBlank() || it.accountId !in activeIds)
+        }
+        if (orphanProjects.isNotEmpty() || orphanOpCosts.isNotEmpty()) {
+            val recovered = Account(
+                name = "恢复账号",
+                code = nextAccountCode(),
+                status = AccountStatus.ACTIVE,
+                createdAt = t,
+                updatedAt = t,
+            )
+            accounts = accounts + recovered
+            projects = projects.map {
+                if (it.deletedAt.isBlank() && it.accountId !in activeIds) it.copy(accountId = recovered.id)
+                else it
+            }
+            opCosts = opCosts.map {
+                if (it.deletedAt.isBlank() && (it.accountId.isBlank() || it.accountId !in activeIds)) {
+                    it.copy(accountId = recovered.id)
+                } else it
+            }
+            touched++
+        }
+        if (touched > 0) persist()
+        return touched
+    }
+
     // ---------- 项目 ----------
+
+    /**
+     * 按统一规则重排所有项目名称：`项目编号-日期-类别`，如 ZLNN-P4-2026.12.25-机械设计。
+     * 类别优先取项目自身，其次从项目下第一笔订单的类别推断。只改 name，其它字段不动。
+     * @return 名称发生变化的项目数
+     */
+    fun renameProjectsByRule(): Int {
+        var changed = 0
+        val updated = projects.map { p ->
+            val code = p.code.trim()
+            val date = p.createdAt.trim().replace("-", ".")
+            val cat = p.category.trim().ifBlank {
+                orders.filter { it.projectId == p.id && it.deletedAt.isBlank() }
+                    .map { it.category.trim() }
+                    .firstOrNull { it.isNotEmpty() }
+                    .orEmpty()
+            }
+            val n = when {
+                code.isEmpty() && date.isEmpty() && cat.isEmpty() -> p.name
+                else -> "${code.ifBlank { "未编号" }}-${date.ifBlank { "-" }}-${cat.ifBlank { "未分类" }}"
+            }
+            if (n != p.name) {
+                changed++
+                p.copy(name = n, category = p.category.ifBlank { cat })
+            } else p
+        }
+        if (changed > 0) {
+            projects = updated
+            persist()
+        }
+        return changed
+    }
 
     fun addProject(p: Project) {
         projects = projects + p

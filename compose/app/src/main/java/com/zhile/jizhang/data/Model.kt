@@ -13,8 +13,8 @@ fun newId(): String = UUID.randomUUID().toString()
 val ORDER_CATEGORIES = listOf("机械设计", "土木工程", "数媒")
 
 /**
- * 生成订单编号（默认规则）：ZLNN-P{第几单}-{yyyy.MM.dd}{类别}
- * 例：ZLNN-P1-2026.12.24机械设计。序号取已有同规则单号的最大序号 + 1；类别可自定义（可留空）。
+ * 生成订单编号（默认规则）：ZLNN-P{第几单}-{yyyy.MM.dd}-{类别}
+ * 例：ZLNN-P4-2026.12.25-机械设计。序号取已有同规则单号的最大序号 + 1（所有店铺共用）；类别可自定义（可留空）。
  */
 fun newOrderId(existing: Collection<String>, category: String = "", date: String = today()): String {
     val prefix = "ZLNN-P"
@@ -27,9 +27,11 @@ fun newOrderId(existing: Collection<String>, category: String = "", date: String
     }
     val d = date.trim().replace("-", ".").ifBlank { today().replace("-", ".") }
     val cat = category.trim()
+    // 类别前加短横线，与「第几单-日期」保持同一层级：ZLNN-P4-2026.12.25-机械设计
+    val catPart = if (cat.isEmpty()) "" else "-$cat"
     var serial = maxNo + 1
     while (true) {
-        val id = "$prefix$serial-$d$cat"
+        val id = "$prefix$serial-$d$catPart"
         if (existing.none { it == id }) return id
         serial++
     }
@@ -37,6 +39,9 @@ fun newOrderId(existing: Collection<String>, category: String = "", date: String
 
 /** 从订单编号中提取 {第几单} 序号，非新规则单号返回 null */
 fun orderSerialOf(id: String): Int? = Regex("^ZLNN-P(\\d+)-").find(id)?.groupValues?.get(1)?.toIntOrNull()
+
+/** 从订单编号中提取类别（最后一个短横线之后的部分，兼容旧版无分隔的格式） */
+fun orderCategoryOf(id: String): String = Regex("^ZLNN-P\\d+-[0-9.]+-?(.*)$").find(id)?.groupValues?.get(1).orEmpty()
 
 /** 业务状态（订单处于哪个阶段） */
 object Biz {
@@ -257,6 +262,8 @@ data class Project(
     val name: String = "",
     /** 所属账号（必填；一个项目只能归属一个账号） */
     val accountId: String = "",
+    /** 项目类别：机械设计 / 土木工程 / 数媒（可留空） */
+    val category: String = "",
     /** 项目编号（自动生成，可修改） */
     val code: String = "",
     val description: String = "",
@@ -271,6 +278,7 @@ data class Project(
         put("id", id)
         put("name", name)
         put("accountId", accountId)
+        put("category", category)
         put("code", code)
         put("description", description)
         put("createdAt", createdAt)
@@ -285,6 +293,7 @@ data class Project(
             id = o.str("id").ifBlank { newId() },
             name = o.str("name"),
             accountId = o.str("accountId"),
+            category = o.str("category"),
             code = o.str("code"),
             description = o.str("description"),
             createdAt = o.str("createdAt"),

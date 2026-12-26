@@ -265,7 +265,7 @@ fun OrderEditScreen(
                 "订单编号",
                 enabled = existing == null,
                 supporting = if (existing == null) {
-                    "格式：ZLNN-P{第几单}-{yyyy.MM.dd}{类别}，随日期/类别自动生成，可手动修改"
+                    "格式：ZLNN-P{第几单}-{yyyy.MM.dd}-{类别}，随日期/类别自动生成，可手动修改"
                 } else {
                     "订单编号创建后不可修改（用于关联成本、回款与佣金记录）"
                 },

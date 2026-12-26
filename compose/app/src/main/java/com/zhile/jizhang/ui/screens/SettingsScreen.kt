@@ -73,6 +73,9 @@ fun SettingsScreen() {
     var downloadMsg by remember { mutableStateOf<String?>(null) }
     var plan by remember { mutableStateOf<ImportPlan?>(null) }
     var showClear by remember { mutableStateOf(false) }
+    var showRepair by remember { mutableStateOf(false) }
+    var showRename by remember { mutableStateOf(false) }
+    val orphan = LedgerStore.hasOrphanData()
     var rateText by remember { mutableStateOf(rateEditText(LedgerStore.defaultCommissionRate)) }
     var rateTip by remember { mutableStateOf<String?>(null) }
 
@@ -271,6 +274,22 @@ fun SettingsScreen() {
                 showDivider = true,
             )
             HyperRow(
+                title = "修复账号数据",
+                subtitle = if (orphan) "发现项目/订单还在但有效账号不见了，点这里补回" else "项目与订单都有归属账号，无需修复",
+                value = if (orphan) "修复" else "正常",
+                valueColor = if (orphan) Red else TextTertiary,
+                onClick = { showRepair = orphan },
+                showDivider = true,
+            )
+            HyperRow(
+                title = "重排项目名称",
+                subtitle = "按「项目编号-日期-类别」统一项目名称，如 ZLNN-P4-2026.12.25-机械设计",
+                value = "重排",
+                valueColor = Primary,
+                onClick = { showRename = true },
+                showDivider = true,
+            )
+            HyperRow(
                 title = "清空全部数据",
                 subtitle = "清空本机账本；建议先导出备份",
                 value = "清空",
@@ -415,6 +434,36 @@ fun SettingsScreen() {
                 showClear = false
                 LedgerStore.clearAll()
                 tip = "已清空全部账本数据"
+            },
+        )
+    }
+
+    if (showRepair) {
+        ConfirmDialog(
+            title = "修复账号数据",
+            message = "会把「有效账号已不存在、但项目和订单还在」的数据重新挂回一个账号（能找回原账号就恢复原账号，找不到就建一个「恢复账号」）。不会删除任何项目、订单或流水。要现在修复吗？",
+            confirmText = "开始修复",
+            danger = false,
+            onDismiss = { showRepair = false },
+            onConfirm = {
+                showRepair = false
+                val n = LedgerStore.repairOrphanAccounts()
+                tip = if (n > 0) "已修复账号数据：恢复/新增 $n 个账号" else "没有需要修复的账号数据"
+            },
+        )
+    }
+
+    if (showRename) {
+        ConfirmDialog(
+            title = "重排项目名称",
+            message = "按「项目编号-日期-类别」重新生成所有项目的名称（旧的 ZLNN-P4-2026.12.25机械设计 会变成 ZLNN-P4-2026.12.25-机械设计）。没有编号/日期的项目用当前编号/日期补齐。要现在重排吗？",
+            confirmText = "开始重排",
+            danger = false,
+            onDismiss = { showRename = false },
+            onConfirm = {
+                showRename = false
+                val n = LedgerStore.renameProjectsByRule()
+                tip = if (n > 0) "已按新规则重排 $n 个项目名称" else "没有需要重排的项目"
             },
         )
     }
