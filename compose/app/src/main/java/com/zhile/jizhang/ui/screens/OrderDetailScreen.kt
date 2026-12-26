@@ -762,7 +762,7 @@ fun OrderDetailScreen(
     if (reqSheet) {
         RequirementChoiceDialog(
             saved = requirementSaved(),
-            text = requirementText(),
+            text = buildAutoRequirementText(LedgerStore.orderById(orderId) ?: order, project),
             onDismiss = { reqSheet = false },
             onAuto = {
                 val cur = LedgerStore.orderById(orderId) ?: return@RequirementChoiceDialog
@@ -959,12 +959,12 @@ private fun RequirementChoiceDialog(
                         Text(text, color = TextPrimary, fontSize = 13.sp, lineHeight = 20.sp)
                     }
                     Spacer(Modifier.height(14.dp))
+                    PrimaryButton("自动生成（按订单信息）", onAuto, Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(8.dp))
                     if (saved) {
-                        PrimaryButton("用已保存的需求单", onSaved, Modifier.fillMaxWidth())
+                        SecondaryButton("用已保存的需求单", onSaved, Modifier.fillMaxWidth())
                         Spacer(Modifier.height(8.dp))
                     }
-                    SecondaryButton("自动生成一份", onAuto, Modifier.fillMaxWidth())
-                    Spacer(Modifier.height(8.dp))
                     SecondaryButton("自己编辑需求单", onEdit, Modifier.fillMaxWidth())
                     Spacer(Modifier.height(8.dp))
                     SecondaryButton("关闭", onDismiss, Modifier.fillMaxWidth())
