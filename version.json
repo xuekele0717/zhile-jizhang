@@ -1,6 +1,6 @@
 {
-  "versionCode": 20,
-  "versionName": "3.2.14",
+  "versionCode": 21,
+  "versionName": "3.2.15",
   "apk": "zhile-latest.apk",
-  "notes": "知乐记账 3.2.14：检查更新与下载走稳定线路（Cloudflare R2 公开桶 + GitHub Pages 双兜底），自动测速选最快线路；去掉会返回旧包的 jsDelivr 分支缓存线路；下载失败可用浏览器打开下载页。"
+  "notes": "全新方案 A 视觉：Mercury 紫色主色与深藏青经营主卡、近 6 个月净利趋势、店铺与订单卡片化、底部胶囊导航，全部页面与深浅色统一升级。"
 }
