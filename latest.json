@@ -1,6 +1,7 @@
 {
-  "versionCode": 20,
-  "versionName": "3.2.14",
+  "versionCode": 22,
+  "versionName": "3.2.16",
   "apk": "zhile-latest.apk",
-  "notes": "知乐记账 3.2.14：检查更新与下载走稳定线路（Cloudflare R2 公开桶 + GitHub Pages 双兜底），自动测速选最快线路；去掉会返回旧包的 jsDelivr 分支缓存线路；下载失败可用浏览器打开下载页。"
+  "notes": "首页与列表显示店铺；店铺详情直接看订单；订单详情除基本信息/一键复制外默认收起；已完成自动回款、已交付记平台待放款",
+  "sizeMb": 12.59
 }
