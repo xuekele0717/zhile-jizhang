@@ -1,1 +1,1 @@
-{"versionCode": 40, "versionName": "3.2.34", "apk": "zhile-3.2.34-b40.apk", "jsdelivrCommit": "4cc49e7120754352ba58468f5c2538be5d66a98c", "notes": "修复更新：检查更新三源并发不再卡R2；下载走jsDelivr+Pages+R2多线断点续传", "sizeMb": 12.62}
+{"versionCode": 40, "versionName": "3.2.34", "apk": "zhile-3.2.34-b40.apk", "jsdelivrCommit": "9299d1f2942841dce67b81b268fd7193e24d403d", "notes": "修复更新：检查更新三源并发不再卡R2；下载走jsDelivr+Pages+R2多线断点续传", "sizeMb": 12.62}
