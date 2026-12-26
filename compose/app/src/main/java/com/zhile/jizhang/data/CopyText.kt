@@ -98,7 +98,21 @@ fun buildRequirementText(order: Order): String {
     }
 }
 
-/** 课设确认需求单模板（空白，直接复制发给顾客填写） */
+/** 课设确认需求单模板（带说明）——先发给顾客，里面是填写说明 */
+const val REQUIREMENT_TEMPLATE_TEXT = """【课设确认需求单模板】
+1.学校+专业：
+2.题目（照任务书原文抄）：
+3.什么时候交：（常规3天/加急）
+4.要做什么：任务书 / 论文 / 图纸 / 仿真 / 代码 / PPT（要的打√）
+5.软件+版本:（机械写SolidWorks、UG，土木写CAD、天正、Revit，数媒写PR、AE、C4D，其他要求自行补充）：
+6.老师特别要求（字数、查重、格式都写这）：
+7.任务书和格式模板作为附件所有文件重发一次
+8.交付内容：
+①装配图A0一张，dwg
+②零件图A3一张，dwg
+③设计计算说明书一份，Word"""
+
+/** 课设确认需求单（空白，顾客按上面的模板填完发回） */
 const val REQUIREMENT_TEMPLATE_HEADER = "【课设确认需求单】"
 const val REQUIREMENT_TEMPLATE_BODY = """1.学校+专业：
 2.题目：
@@ -109,6 +123,10 @@ const val REQUIREMENT_TEMPLATE_BODY = """1.学校+专业：
 7.任务书和格式模板（附件）
 8.交付内容：
 ①②③"""
+
+/** 复制需求单模板：模板 + 确认单两段一起（先模板，后确认单） */
+fun buildTemplateRequirementText(): String =
+    REQUIREMENT_TEMPLATE_TEXT + "\n" + REQUIREMENT_TEMPLATE_HEADER + "\n" + REQUIREMENT_TEMPLATE_BODY
 
 /** 自动生成的课设确认需求单：只从这一单自己的信息按固定规律拼出来 */
 fun buildAutoRequirementText(order: Order, project: Project?): String {
@@ -147,7 +165,6 @@ fun buildAutoRequirementText(order: Order, project: Project?): String {
 }
 
 /** 空白课设确认需求单（模板），直接复制给顾客填写 */
-fun buildTemplateRequirementText(): String = REQUIREMENT_TEMPLATE_HEADER + "\n" + REQUIREMENT_TEMPLATE_BODY
 
 /** 把用户粘贴的需求单文本规范成 1~8 行（方便再次复制与编辑） */
 fun normalizeRequirementText(text: String): String {

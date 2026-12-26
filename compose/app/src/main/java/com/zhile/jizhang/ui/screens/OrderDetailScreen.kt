@@ -82,7 +82,9 @@ import com.zhile.jizhang.data.ShotStore
 import com.zhile.jizhang.data.buildDispatchText
 import com.zhile.jizhang.data.buildAutoRequirementText
 import com.zhile.jizhang.data.buildRequirementText
-import com.zhile.jizhang.data.buildTemplateRequirementText
+import com.zhile.jizhang.data.REQUIREMENT_TEMPLATE_BODY
+import com.zhile.jizhang.data.REQUIREMENT_TEMPLATE_HEADER
+import com.zhile.jizhang.data.REQUIREMENT_TEMPLATE_TEXT
 import com.zhile.jizhang.data.loadShotBitmap
 import com.zhile.jizhang.data.normalizeRequirementText
 import com.zhile.jizhang.data.calcOrder
@@ -409,7 +411,10 @@ fun OrderDetailScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 SecondaryButton("复制需求单模板", {
-                    copyToClipboard(buildTemplateRequirementText(), "已复制需求单模板")
+                    copyToClipboard(REQUIREMENT_TEMPLATE_TEXT, "已复制需求单模板")
+                }, Modifier.weight(1f))
+                SecondaryButton("复制空白确认单", {
+                    copyToClipboard(REQUIREMENT_TEMPLATE_HEADER + "\n" + REQUIREMENT_TEMPLATE_BODY, "已复制空白确认单")
                 }, Modifier.weight(1f))
             }
             Text(
