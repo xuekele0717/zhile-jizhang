@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -115,7 +116,7 @@ fun HomeScreen(
                 .background(PrimarySoft)
                 .padding(horizontal = 20.dp, vertical = 20.dp),
         ) {
-            Text("本月净赚", color = Primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text("本月经营净利", color = Primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Text(
                 fmtMoney(calc.monthBusinessProfitCents),
                 color = profitColor(calc.monthBusinessProfitCents),
@@ -127,7 +128,7 @@ fun HomeScreen(
                 modifier = Modifier.padding(top = 4.dp),
             )
             Text(
-                "订单利润扣除账号运营成本",
+                "订单利润 − 账号运营成本",
                 color = TextSecondary,
                 fontSize = 12.sp,
                 maxLines = 1,
@@ -156,7 +157,9 @@ fun HomeScreen(
         PrimaryButton(
             "＋ 新建订单",
             { onGoTab(2) },
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
         )
 
         // 把需要用户采取行动的事项放在利润之后，其他资金细节由现金流水承接。
@@ -280,7 +283,7 @@ private fun FollowUpRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .height(68.dp)
+            .height(70.dp)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -312,6 +315,8 @@ private fun FollowUpRow(
             maxLines = 1,
             softWrap = false,
             textAlign = TextAlign.End,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 168.dp),
         )
     }
 }
