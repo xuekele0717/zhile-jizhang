@@ -1,1 +1,1 @@
-{"versionCode": 53, "versionName": "3.2.47", "apk": "zhile-3.2.47-b53.apk", "jsdelivrCommit": "9521b8f84bb2d453f98b6b192a7f2356d8c5e556", "notes": "首页第一格指标名称改为「已付成本」", "sizeMb": 12.63, "sizeBytes": 13246057, "sha256": "02e5c6f7cb2e8b9187da163279e32ac41719b6c98df4fb4e05edc73d44dd7c52"}
+{"versionCode": 54, "versionName": "3.2.48", "apk": "zhile-3.2.48-b54.apk", "jsdelivrCommit": "9ca28bd44b0f01bd2c72a130720e9b30699d6463", "notes": "首页三格四字标签：已付成本 / 累计回款 / 预计利润", "sizeMb": 12.63, "sizeBytes": 13246053, "sha256": "d78ce92653ec556dfa0aecf304bdd348195c30d1aa1be2663ed515997bfd4804"}
