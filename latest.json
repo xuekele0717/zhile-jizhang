@@ -1,1 +1,1 @@
-{"versionCode":59,"versionName":"4.2","apk":"zhile-4.2-b59.apk","jsdelivrCommit":"b74819f0d8f23ffa5e18756dc93d9d2b012fbd8c","notes":"订单详情新增「免佣金」按钮：一键免除本单应付佣金并自动完成进度第 4 步","sizeMb":12.65,"sizeBytes":13262429,"sha256":"bc8345318488895cc5abe34c62f58f7fbac2eb5b481f50fa30f457b97be3d4c2"}
+{"versionCode":60,"versionName":"4.3","apk":"zhile-4.3-b60.apk","jsdelivrCommit":"1c1ccadc5288ea854f6f942f248d6f13602067e6","notes":"土木/机械账号新建订单默认对应类别；修改订单类别自动同步订单编号并迁移成本回款佣金记录","sizeMb":12.65,"sizeBytes":13262429,"sha256":"9cfdbdc414b9b667c7790fd2d571d770a6347404702ba4a4f75980935aeb2e88"}
