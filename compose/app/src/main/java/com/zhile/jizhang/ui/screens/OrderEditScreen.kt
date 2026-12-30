@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.zhile.jizhang.data.AccountStatus
 import com.zhile.jizhang.data.Biz
 import com.zhile.jizhang.data.CommissionMode
 import com.zhile.jizhang.data.LedgerStore
@@ -28,9 +29,11 @@ import com.zhile.jizhang.data.ORDER_CATEGORIES
 import com.zhile.jizhang.data.Order
 import com.zhile.jizhang.data.accountNameOf
 import com.zhile.jizhang.data.centsToPlain
+import com.zhile.jizhang.data.defaultCategoryForAccountName
 import com.zhile.jizhang.data.fmtMoney
 import com.zhile.jizhang.data.normDateOr
 import com.zhile.jizhang.data.normalizeRequirementText
+import com.zhile.jizhang.data.orderIdWithCategory
 import com.zhile.jizhang.data.parseYuanToCents
 import com.zhile.jizhang.data.percentOfCents
 import com.zhile.jizhang.data.rateEditText
@@ -74,15 +77,20 @@ fun OrderEditScreen(
     val existingCosts = existing?.let { LedgerStore.costsOf(it.id) } ?: emptyList()
     val costsOverridden = existingCosts.isNotEmpty()
 
-    var name by remember { mutableStateOf(existing?.name ?: "") }
     var customer by remember { mutableStateOf(existing?.customer ?: "") }
     var date by remember { mutableStateOf(existing?.createdAt?.ifBlank { today() } ?: today()) }
     var deliveredAt by remember { mutableStateOf(existing?.deliveredAt ?: "") }
 
     val baseCat = existing?.category.orEmpty()
+    val initAccountCat = run {
+        val accId = projects.firstOrNull { it.id == pid }?.accountId
+        val accName = accounts.firstOrNull { it.id == accId }?.name.orEmpty()
+        defaultCategoryForAccountName(accName)
+    }
     var categoryChoice by remember {
         mutableStateOf(
             when {
+                baseCat.isBlank() && existing == null -> initAccountCat
                 baseCat.isBlank() -> ORDER_CATEGORIES.first()
                 baseCat in ORDER_CATEGORIES -> baseCat
                 else -> "自定义…"
@@ -95,12 +103,26 @@ fun OrderEditScreen(
     val effectiveCategory = if (categoryChoice == "自定义…") customCategory.trim() else categoryChoice
 
     var orderNo by remember {
-        mutableStateOf(existing?.id ?: LedgerStore.nextOrderId(if (baseCat in ORDER_CATEGORIES) baseCat else "", date))
+        mutableStateOf(
+            existing?.id ?: LedgerStore.nextOrderId(initAccountCat, date)
+        )
     }
     var orderNoEdited by remember { mutableStateOf(false) }
+    var lastAutoCategory by remember { mutableStateOf(effectiveCategory) }
     LaunchedEffect(date, effectiveCategory) {
-        if (existing == null && !orderNoEdited) {
-            orderNo = LedgerStore.nextOrderId(effectiveCategory, normDateOr(date, today()))
+        val catChanged = effectiveCategory != lastAutoCategory
+        lastAutoCategory = effectiveCategory
+        if (!orderNoEdited) {
+            if (existing == null) {
+                orderNo = LedgerStore.nextOrderId(effectiveCategory, normDateOr(date, today()))
+            } else if (catChanged) {
+                val candidate = orderIdWithCategory(orderNo, effectiveCategory)
+                orderNo = if (candidate != null && LedgerStore.orders.none { it.id == candidate && it.id != existing.id }) {
+                    candidate
+                } else {
+                    LedgerStore.nextOrderId(effectiveCategory, normDateOr(date, today()))
+                }
+            }
         }
     }
 
@@ -136,6 +158,9 @@ fun OrderEditScreen(
     var bizStatus by remember { mutableStateOf(existing?.bizStatus ?: Biz.ORDERED) }
     var note by remember { mutableStateOf(existing?.note ?: "") }
     var groupName by remember { mutableStateOf(existing?.groupName ?: "") }
+    var seqText by remember { mutableStateOf(existing?.seqText ?: "") }
+    var orderType by remember { mutableStateOf(existing?.orderType?.ifBlank { "课设" } ?: "课设") }
+    var dispatchDeadline by remember { mutableStateOf(existing?.dispatchDeadline ?: "") }
     var requirement by remember { mutableStateOf(existing?.requirement ?: "") }
     var tip by remember { mutableStateOf<String?>(null) }
 
@@ -154,11 +179,7 @@ fun OrderEditScreen(
 
     fun save() {
         if (project == null) {
-            tip = "请选择所属项目（还没有项目时，请先到「项目」页新建）"
-            return
-        }
-        if (name.trim().isEmpty()) {
-            tip = "请填写订单名称"
+            tip = "请选择所属店铺（还没有店铺时，请先到「店铺」页新建）"
             return
         }
         val no = orderNo.trim()
@@ -166,13 +187,13 @@ fun OrderEditScreen(
             tip = "请填写订单编号"
             return
         }
-        if (existing == null && LedgerStore.orders.any { it.deletedAt.isBlank() && it.id == no }) {
+        if (LedgerStore.orders.any { it.id != existing?.id && it.deletedAt.isBlank() && it.id == no }) {
             tip = "订单编号「$no」已存在，请修改或点「重新生成」"
             return
         }
         val contract = parseYuanToCents(contractText)
         if (contract == null || contract < 0L) {
-            tip = "请填写正确的合同金额（元）"
+            tip = "请填写正确的报价（元）"
             return
         }
         val cost = parseYuanToCents(costText) ?: 0L
@@ -187,10 +208,11 @@ fun OrderEditScreen(
             return
         }
         val d = normDateOr(date, today())
-        val o = (existing ?: Order(id = no, projectId = pid, name = name.trim(), createdAt = d))
+        val o = (existing ?: Order(id = no, projectId = pid, name = no, createdAt = d))
             .copy(
+                id = no,
                 projectId = pid,
-                name = name.trim(),
+                name = no,
                 customer = customer.trim(),
                 category = effectiveCategory,
                 createdAt = d,
@@ -203,10 +225,13 @@ fun OrderEditScreen(
                 manualCommissionCents = if (mode == CommissionMode.MANUAL) manual else 0L,
                 bizStatus = bizStatus,
                 note = note.trim(),
-                groupName = groupName.trim(),
+                groupName = existing?.groupName ?: "",
+                seqText = seqText.trim(),
+                orderType = orderType,
+                dispatchDeadline = dispatchDeadline.trim(),
                 requirement = if (requirement.isBlank()) "" else normalizeRequirementText(requirement),
             )
-        if (existing == null) LedgerStore.addOrder(o) else LedgerStore.updateOrder(o)
+        if (existing == null) LedgerStore.addOrder(o) else LedgerStore.updateOrder(o, previousId = existing.id)
         onSaved(o.id)
         onClose()
     }
@@ -214,7 +239,7 @@ fun OrderEditScreen(
     Column(Modifier.fillMaxSize().background(Bg)) {
         PageHeader(
             title = if (existing == null) "新建订单" else "编辑订单",
-            subtitle = if (existing == null) "佣金默认继承项目比例，可单独修改" else "成本、回款、佣金各有独立记录，互不覆盖",
+            subtitle = if (existing == null) "佣金默认按比例自动计算，可单独修改" else "成本、回款、佣金各有独立记录，互不覆盖",
             onBack = onClose,
         )
         Column(
@@ -233,24 +258,28 @@ fun OrderEditScreen(
                 Text("基本信息", color = TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 2.dp, bottom = 8.dp))
                 CardA(padding = 15.dp) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ZhileField(name, { name = it }, "订单名称", placeholder = "如：机械设计课程设计")
                         ZhileField(customer, { customer = it }, "客户名称（选填）", placeholder = "如：张三 / 某平台用户")
                         ZhileDropdown(
-                            label = "所属项目（账号 · 项目）",
-                            value = project?.let { "${accountNameOf(it.accountId, accounts)} · ${it.name}" } ?: "",
-                            options = projects.map { p -> p.id to "${accountNameOf(p.accountId, accounts)} · ${p.name}" },
-                            onSelect = { newPid ->
+                            label = "所属店铺",
+                            value = project?.let { accountNameOf(it.accountId, accounts) } ?: "",
+                            options = accounts.filter { it.deletedAt.isBlank() && (it.status != AccountStatus.DISABLED || it.id == project?.accountId) }.map { a -> a.id to (if (a.status == AccountStatus.DISABLED) "${a.name}（已停用）" else a.name) },
+                            onSelect = { storeId ->
+                                val targetStore = accounts.firstOrNull { it.id == storeId }
+                                val targetP = targetStore?.let { LedgerStore.ensureDefaultProjectForAccount(it) }
+                                val newPid = targetP?.id ?: pid
                                 pid = newPid
+                                if (existing == null) {
+                                    categoryChoice = defaultCategoryForAccountName(targetStore?.name.orEmpty())
+                                }
                                 if (existing == null && !rateEdited) {
-                                    val np = projects.firstOrNull { it.id == newPid }
-                                    if (np != null) rateText = rateEditText(np.commissionRate)
+                                    if (targetP != null) rateText = rateEditText(targetP.commissionRate)
                                 }
                             },
-                            placeholder = "请选择所属项目",
+                            placeholder = "请选择所属店铺",
                         )
                         if (transferred) {
                             Text(
-                                "已更换所属项目：原项目的成本、回款、佣金记录会随订单一并转移，历史统计口径不变。",
+                                "已更换所属店铺：原店铺的关联记录会随订单一并转移，历史统计口径不变。",
                                 fontSize = 12.sp, color = TextSecondary,
                             )
                         }
@@ -266,20 +295,21 @@ fun OrderEditScreen(
                         ZhileField(
                             orderNo,
                             { orderNo = it; orderNoEdited = true },
-                            "订单编号",
-                            enabled = existing == null,
+                            "订单编号（即订单名称）",
+                            enabled = true,
                             supporting = if (existing == null) {
-                                "格式：ZLNN-P{第几单}-{yyyy.MM.dd}-{类别}，随日期/类别自动生成，可手动修改"
+                                "格式随日期/类别自动生成，可手动修改；成本、回款等记录按编号关联"
                             } else {
-                                "订单编号创建后不可修改（用于关联成本、回款与佣金记录）"
+                                "改类别会自动同步编号尾部的类别；若手动改过编号或序号冲突，可点下方「重新生成编号」"
                             },
                         )
-                        if (existing == null) {
-                            LinkText("重新生成编号", {
+                        LinkText(
+                            if (existing == null) "重新生成编号" else "按当前类别/日期更新编号",
+                            {
                                 orderNoEdited = false
                                 orderNo = LedgerStore.nextOrderId(effectiveCategory, normDateOr(date, today()))
-                            })
-                        }
+                            },
+                        )
                         ZhileDateField("创建日期", date, { date = it })
                         Column {
                             ZhileDateField("交付日期（选填）", deliveredAt, { deliveredAt = it }, placeholder = "未填写")
@@ -298,11 +328,11 @@ fun OrderEditScreen(
             }
 
             Column {
-                Text("合同与成本", color = TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 2.dp, bottom = 8.dp))
+                Text("报价与成本", color = TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 2.dp, bottom = 8.dp))
                 CardA(padding = 15.dp) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         ZhileField(
-                            contractText, { contractText = it }, "合同金额（元）",
+                            contractText, { contractText = it }, "报价（元）",
                             singleLine = true, keyboardType = KeyboardType.Decimal,
                         )
                         ZhileField(
@@ -322,7 +352,7 @@ fun OrderEditScreen(
                         ZhileField(
                             baseText, { baseText = it; baseEdited = true }, "佣金成本基数（元）",
                             singleLine = true, keyboardType = KeyboardType.Decimal,
-                            supporting = "默认等于预计成本，可单独修改；佣金 = （合同 − 成本基数）× 比例",
+                            supporting = "默认等于预计成本，可单独修改；佣金 = （报价 − 成本基数）× 比例",
                         )
                     }
                 }
@@ -341,7 +371,7 @@ fun OrderEditScreen(
                             ZhileField(
                                 rateText, { rateText = it; rateEdited = true }, "佣金比例（%）",
                                 singleLine = true, keyboardType = KeyboardType.Decimal, trailing = "%",
-                                supporting = "项目默认比例只影响新订单；本订单可单独调整，不影响其他订单",
+                                supporting = "默认比例只影响新订单；本订单可单独调整，不影响其他订单",
                             )
                         } else {
                             ZhileField(
@@ -362,12 +392,12 @@ fun OrderEditScreen(
                         fmtMoney(profitPreview),
                         Modifier.weight(1f),
                         valueColor = if (profitPreview < 0L) Red else TextPrimary,
-                        hint = "合同 − 成本 − 佣金",
+                        hint = "报价 − 成本 − 佣金",
                     )
                 }
                 HyperDivider(Modifier.padding(vertical = 6.dp), startIndent = 0.dp)
                 Text(
-                    "预计利润 = 合同金额 − 预计总成本 − 应计佣金（平台手续费在实际收款时单独扣减）",
+                    "预计利润 = 报价 − 预计总成本 − 应计佣金（平台手续费在实际收款时单独扣减）",
                     fontSize = 12.sp, color = TextSecondary, lineHeight = 17.sp,
                     modifier = Modifier.padding(top = 4.dp),
                 )
@@ -378,9 +408,26 @@ fun OrderEditScreen(
                 CardA(padding = 15.dp) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         ZhileField(
-                            groupName, { groupName = it }, "派单群名（选填）",
-                            placeholder = "如：ZLNN-P3-2026.12.25，留空则用订单编号",
-                            supporting = "复制派单文案时，「群名」一行取这里；其他内容自动按订单生成",
+                            seqText, { v -> seqText = v.filter { it.isDigit() }.take(6) }, "序号",
+                            singleLine = true, keyboardType = KeyboardType.Number,
+                            placeholder = "如：1（派单群里的序号）",
+                        )
+                        ZhileField(
+                            dispatchDeadline, { dispatchDeadline = it }, "交付时间",
+                            singleLine = true,
+                            placeholder = "如：12月28号前（留空按上方交付日期自动生成）",
+                        )
+                        Column {
+                            Text("类型", color = TextSecondary, fontSize = 12.5.sp, modifier = Modifier.padding(start = 2.dp, bottom = 5.dp))
+                            Segmented(
+                                options = listOf("课设", "毕设"),
+                                selected = if (orderType == "毕设") 1 else 0,
+                                onSelect = { orderType = if (it == 1) "毕设" else "课设" },
+                            )
+                        }
+                        Text(
+                            "群名、专业、交付时间、成本、总款价格、归属会在「复制派单文案」时自动带出",
+                            fontSize = 11.5.sp, color = TextTertiary,
                         )
                         ZhileField(
                             requirement, { requirement = it }, "课设确认需求单（选填）",
@@ -403,7 +450,7 @@ fun OrderEditScreen(
                 PrimaryButton("保存订单", { save() }, Modifier.fillMaxWidth())
                 if (transferred) {
                     Text(
-                        "保存后订单将归入新的项目，原项目的统计会同步调整。",
+                        "保存后订单将归入新的店铺，原店铺的统计会同步调整。",
                         fontSize = 12.sp, color = TextTertiary,
                         modifier = Modifier.padding(top = 8.dp),
                     )

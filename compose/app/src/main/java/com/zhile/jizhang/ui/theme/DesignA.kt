@@ -1,9 +1,11 @@
 package com.zhile.jizhang.ui.theme
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -33,6 +35,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.remember
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -272,6 +276,7 @@ fun FinanceSplitCard(
     barRightText: String,
     onIncomeClick: (() -> Unit)? = null,
     onExpenseClick: (() -> Unit)? = null,
+    footerStats: List<Pair<String, String>> = emptyList(),
     chips: @Composable RowScope.() -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -326,12 +331,29 @@ fun FinanceSplitCard(
                         .background(TextSecondary.copy(alpha = 0.55f)),
                 )
             }
-            Row(
-                Modifier.fillMaxWidth().padding(top = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(barLeftText, color = TextSecondary, fontSize = 11.sp, maxLines = 1)
-                Text(barRightText, color = TextSecondary, fontSize = 11.sp, maxLines = 1)
+            if (footerStats.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                    footerStats.forEachIndexed { idx, (label, value) ->
+                        Column(
+                            Modifier.weight(1f),
+                            horizontalAlignment = Alignment.Start,
+                        ) {
+                            Text(label, color = TextSecondary, fontSize = 11.sp, maxLines = 1)
+                            Text(
+                                value, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp),
+                            )
+                        }
+                    }
+                }
+            } else {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(barLeftText, color = TextSecondary, fontSize = 11.sp, maxLines = 1)
+                    Text(barRightText, color = TextSecondary, fontSize = 11.sp, maxLines = 1)
+                }
             }
         }
         Row(
@@ -346,6 +368,7 @@ fun FinanceSplitCard(
 
 /** 方案 A 店铺/账号/项目两行式：单行缩略图 + 标题与右侧标签 + 利润值，副行统计与回款率 */
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun EntityRowA(
     shortLabel: String,
     title: String,
@@ -357,30 +380,56 @@ fun EntityRowA(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     showDivider: Boolean = false,
+    avatarText: String = "",
+    avatarBgHex: String = "",
+    avatarImageB64: String = "",
+    onLongClick: (() -> Unit)? = null,
 ) {
     Column(modifier.fillMaxWidth()) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onClick)
+                .then(
+                    if (onLongClick != null) {
+                        Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                    } else {
+                        Modifier.clickable(onClick = onClick)
+                    }
+                )
                 .padding(horizontal = 14.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(PrimarySoft),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    shortLabel.take(2),
-                    color = Primary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    softWrap = false,
+            val avBmp = remember(avatarImageB64) { decodeAvatarBitmap(avatarImageB64) }
+            val avBg = remember(avatarBgHex) {
+                if (avatarBgHex.isBlank()) null else try { Color(android.graphics.Color.parseColor(avatarBgHex)) } catch (e: Exception) { null }
+            }
+            if (avBmp != null) {
+                Image(
+                    bitmap = avBmp,
+                    contentDescription = title,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(11.dp)),
+                    contentScale = ContentScale.Crop,
                 )
+            } else {
+                val label = avatarText.trim().ifEmpty { shortLabel.take(2) }.take(3)
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(avBg ?: PrimarySoft),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        label,
+                        color = if (avBg != null) Color.White else Primary,
+                        fontSize = if (label.length >= 3) 10.sp else 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
             }
             Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f)) {
@@ -571,7 +620,7 @@ fun shortOrderCode(raw: String): String {
     val m = Regex("""ZLNN-(P\d+)-(\d{4})\.(\d{2})\.(\d{2})(.*)""").find(raw)
     if (m != null) {
         val g = m.groupValues
-        val cat = g.getOrElse(5) { "" }
+        val cat = g.getOrElse(5) { "" }.removePrefix("-").trim()
         return listOfNotNull(g[1], "${g[3]}-${g[4]}", cat.takeIf { it.isNotBlank() }).joinToString(" · ")
     }
     return raw

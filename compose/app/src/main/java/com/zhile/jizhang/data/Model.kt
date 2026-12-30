@@ -43,6 +43,26 @@ fun orderSerialOf(id: String): Int? = Regex("^ZLNN-P(\\d+)-").find(id)?.groupVal
 /** 从订单编号中提取类别（最后一个短横线之后的部分，兼容旧版无分隔的格式） */
 fun orderCategoryOf(id: String): String = Regex("^ZLNN-P\\d+-[0-9.]+-?(.*)$").find(id)?.groupValues?.get(1).orEmpty()
 
+/** 按所属账号（店铺）名称推断默认订单类别：土木 → 土木工程，机械 → 机械设计，其它 → 默认第一项 */
+fun defaultCategoryForAccountName(accountName: String): String {
+    val n = accountName.trim()
+    return when {
+        "机械" in n -> "机械设计"
+        "土木" in n -> "土木工程"
+        else -> ORDER_CATEGORIES.first()
+    }
+}
+
+/** 改类别时重建标准订单编号：保留原 P 序号与原日期，只替换尾部类别；非标准编号返回 null */
+fun orderIdWithCategory(oldId: String, category: String): String? {
+    val m = Regex("^(ZLNN-P\\d+)-(\\d{4})[.-](\\d{1,2})[.-](\\d{1,2})(.*)$").find(oldId.trim()) ?: return null
+    val g = m.groupValues
+    val ymd = "${g[2]}.${g[3].padStart(2, '0')}.${g[4].padStart(2, '0')}"
+    val cat = category.trim()
+    val catPart = if (cat.isEmpty()) "" else "-$cat"
+    return "${g[1]}-$ymd$catPart"
+}
+
 /** 业务状态（订单处于哪个阶段） */
 object Biz {
     const val ORDERED = "ordered"
@@ -51,13 +71,13 @@ object Biz {
     const val DELIVERED = "delivered"
     const val COMPLETED = "completed"
     const val CANCELLED = "cancelled"
-    val progress = listOf(ORDERED, MAKING, TO_DELIVER, DELIVERED, COMPLETED)
+    val progress = listOf(ORDERED, MAKING, COMPLETED)
     val all = progress + CANCELLED
 
     fun label(status: String): String = when (status) {
         MAKING -> "制作中"
-        TO_DELIVER -> "待交付"
-        DELIVERED -> "已交付"
+        TO_DELIVER -> "制作中"
+        DELIVERED -> "已完成"
         COMPLETED -> "已完成"
         CANCELLED -> "已取消"
         else -> "已下单"
@@ -75,7 +95,7 @@ object FundStatus {
     fun label(status: String): String = when (status) {
         PARTIAL -> "部分到账"
         PLATFORM_PENDING -> "平台待放款"
-        SETTLED -> "已结清"
+        SETTLED -> "已回款"
         REFUNDED -> "已退款"
         else -> "未收款"
     }
@@ -89,9 +109,9 @@ object CommissionStatus {
     const val PAID = "paid"
 
     fun label(status: String): String = when (status) {
-        PAID -> "已支付"
-        PARTIAL -> "部分支付"
-        UNPAID -> "待支付"
+        PAID -> "佣金已付"
+        PARTIAL -> "佣金部分付"
+        UNPAID -> "佣金待付"
         else -> "无需支付"
     }
 }
@@ -160,6 +180,9 @@ data class Account(
     /** 默认补单单价（分/次），初始 4 元，修改只影响之后新建的记录 */
     val defaultRepostPriceCents: Long = DEFAULT_REPOST_PRICE_CENTS,
     val note: String = "",
+    val avatarText: String = "",
+    val avatarColor: String = "",
+    val avatarImage: String = "",
     val createdAt: String = "",
     val updatedAt: String = "",
     val deletedAt: String = "",
@@ -172,6 +195,9 @@ data class Account(
         put("status", status)
         put("defaultRepostPriceCents", defaultRepostPriceCents)
         put("note", note)
+        put("avatarText", avatarText)
+        put("avatarColor", avatarColor)
+        put("avatarImage", avatarImage)
         put("createdAt", createdAt)
         put("updatedAt", updatedAt)
         put("deletedAt", deletedAt)
@@ -186,6 +212,9 @@ data class Account(
             status = o.str("status").ifBlank { AccountStatus.ACTIVE },
             defaultRepostPriceCents = o.lng("defaultRepostPriceCents", DEFAULT_REPOST_PRICE_CENTS).coerceAtLeast(0L),
             note = o.str("note"),
+            avatarText = o.str("avatarText"),
+            avatarColor = o.str("avatarColor"),
+            avatarImage = o.str("avatarImage"),
             createdAt = o.str("createdAt"),
             updatedAt = o.str("updatedAt"),
             deletedAt = o.str("deletedAt"),
@@ -330,8 +359,14 @@ data class Order(
     val deletedAt: String = "",
     /** 订单截图列表（JSON 数组，见 Shot.kt） */
     val shotsJson: String = "",
-    /** 派单群名（用于复制派单文案） */
+    /** 派单群名（兼容旧数据，用于复制派单文案兜底） */
     val groupName: String = "",
+    /** 派单序号（群里的第几单） */
+    val seqText: String = "",
+    /** 派单类型：课设 / 毕设 */
+    val orderType: String = "课设",
+    /** 派单文案里的交付时间原文（留空则按订单交付日期自动生成） */
+    val dispatchDeadline: String = "",
     /** 课设确认需求单（按行保存，用于复制） */
     val requirement: String = "",
 ) {
@@ -356,6 +391,9 @@ data class Order(
         put("deletedAt", deletedAt)
         put("shotsJson", shotsJson)
         put("groupName", groupName)
+        put("seqText", seqText)
+        put("orderType", orderType)
+        put("dispatchDeadline", dispatchDeadline)
         put("requirement", requirement)
     }
 
@@ -381,6 +419,9 @@ data class Order(
             deletedAt = o.str("deletedAt"),
             shotsJson = o.str("shotsJson"),
             groupName = o.str("groupName"),
+            seqText = o.str("seqText"),
+            orderType = o.str("orderType").ifBlank { "课设" },
+            dispatchDeadline = o.str("dispatchDeadline"),
             requirement = o.str("requirement"),
         )
     }

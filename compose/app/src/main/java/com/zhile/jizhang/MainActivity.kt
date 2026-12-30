@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -83,12 +84,13 @@ private val BottomBarHeight = 58.dp
 
 @Composable
 private fun ZhileApp() {
-    // 0 首页 / 1 项目 / 2 订单 / 3 账号 / 4 我的
+    // 0 首页 / 1 订单 / 2 店铺 / 3 我的
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val stack = remember { mutableStateListOf<Dest>() }
     // 首页统计数字点击后跳到订单页的筛选分类（初始值 + 触发序号）
     var ordersFilter by rememberSaveable { mutableIntStateOf(0) }
     var ordersFilterNonce by rememberSaveable { mutableIntStateOf(0) }
+    var showOrderStorePicker by rememberSaveable { mutableStateOf(false) }
 
     // 系统栏图标随深浅主题切换
     val palette = ZhileThemeStore.current()
@@ -112,14 +114,26 @@ private fun ZhileApp() {
 
     fun goTab(index: Int) {
         stack.clear()
+        if (index == 1) {
+            ordersFilter = 0
+            ordersFilterNonce += 1
+        }
         tab = index
     }
 
     fun openOrders(filter: Int) {
         stack.clear()
-        tab = 2
+        tab = 1
         ordersFilter = filter
         ordersFilterNonce += 1
+    }
+
+    fun openQuickOrder() {
+        if (LedgerStore.activeAccounts().isEmpty()) {
+            push(Dest.AccountEdit(null))
+        } else {
+            showOrderStorePicker = true
+        }
     }
 
     // 二级 / 三级页面：返回键逐层出栈
@@ -145,53 +159,24 @@ private fun ZhileApp() {
                 when (tab) {
                     0 -> HomeScreen(
                         onOpenOrder = { push(Dest.OrderDetail(it)) },
-                        onGoTab = { idx ->
-                            if (idx == 2) {
-                                ordersFilter = 0
-                                ordersFilterNonce += 1
-                            }
-                            goTab(idx)
-                        },
+                        onGoTab = { idx -> goTab(idx) },
                         onOpenOrdersFilter = { openOrders(it) },
                         onOpenAccount = { push(Dest.AccountDetail(it)) },
-                        onAddProject = {
-                            if (LedgerStore.activeAccounts().isEmpty()) {
-                                push(Dest.AccountEdit(null))
-                            } else {
-                                push(Dest.ProjectEdit(null))
-                            }
-                        },
+                        onAddProject = { openQuickOrder() },
                     )
 
-                    1 -> ProjectsScreen(
-                        onOpenProject = { push(Dest.ProjectDetail(it)) },
-                        onAddProject = {
-                            if (LedgerStore.activeAccounts().isEmpty()) {
-                                push(Dest.AccountEdit(null))
-                            } else {
-                                push(Dest.ProjectEdit(null))
-                            }
-                        },
-                    )
-
-                    2 -> OrdersScreen(
+                    1 -> OrdersScreen(
                         onOpenOrder = { push(Dest.OrderDetail(it)) },
-                        onAddOrder = {
-                            val firstProject = LedgerStore.activeProjects().firstOrNull()
-                            if (firstProject == null) {
-                                goTab(1)
-                            } else {
-                                push(Dest.OrderEdit(null, firstProject.id))
-                            }
-                        },
-                        onGoProjects = { goTab(1) },
+                        onAddOrder = { openQuickOrder() },
+                        onGoProjects = { goTab(2) },
                         initialFilter = ordersFilter,
                         filterNonce = ordersFilterNonce,
                     )
 
-                    3 -> AccountsScreen(
+                    2 -> AccountsScreen(
                         onOpenAccount = { push(Dest.AccountDetail(it)) },
                         onAddAccount = { push(Dest.AccountEdit(null)) },
+                        onEditAccount = { push(Dest.AccountEdit(it)) },
                     )
 
                     else -> SettingsScreen()
@@ -201,13 +186,46 @@ private fun ZhileApp() {
                 ZhileBottomBar(
                     current = tab,
                     onSelect = { idx ->
-                        if (idx == 2) {
+                        if (idx == 1) {
                             ordersFilter = 0
                             ordersFilterNonce += 1
                         }
                         goTab(idx)
                     },
                     badgeOnSettings = UpdateCenter.available != null,
+                )
+            }
+
+            if (showOrderStorePicker) {
+                val activeStores = LedgerStore.enabledAccounts()
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { showOrderStorePicker = false },
+                    title = { androidx.compose.material3.Text("选择记单店铺") },
+                    text = {
+                        androidx.compose.foundation.layout.Column {
+                            activeStores.forEach { a ->
+                                androidx.compose.material3.TextButton(
+                                    onClick = {
+                                        showOrderStorePicker = false
+                                        val p = LedgerStore.ensureDefaultProjectForAccount(a)
+                                        push(Dest.OrderEdit(null, p.id))
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    androidx.compose.material3.Text(
+                                        text = a.name.ifBlank { "未命名店铺" },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {},
+                    dismissButton = {
+                        androidx.compose.material3.TextButton(onClick = { showOrderStorePicker = false }) {
+                            androidx.compose.material3.Text("取消")
+                        }
+                    },
                 )
             }
         } else {
@@ -247,7 +265,8 @@ private fun ZhileApp() {
                         if (order != null) push(Dest.OrderEdit(order.id, order.projectId))
                     },
                     onDeleted = { removeOrderPages(stack) },
-                    onOpenProject = { push(Dest.ProjectDetail(it)) },
+                    onOpenProject = { push(Dest.AccountDetail(it)) },
+                    onOpenAccount = { push(Dest.AccountDetail(it)) },
                 )
 
                 is Dest.OrderEdit -> {
@@ -261,10 +280,15 @@ private fun ZhileApp() {
                                 // 新建保存：把新建页换成新订单详情
                                 stack[stack.lastIndex] = Dest.OrderDetail(sid)
                             } else {
+                                if (sid != null && sid != top.id) {
+                                    // 编辑时改了订单编号：把下层详情页指向新编号，避免返回后找不到订单
+                                    val idx = stack.indexOfLast { it is Dest.OrderDetail && it.id == top.id }
+                                    if (idx >= 0) stack[idx] = Dest.OrderDetail(sid)
+                                }
                                 pop()
                             }
                         },
-                        onSaved = { if (top.id == null) savedId = it },
+                        onSaved = { savedId = it },
                         onDeleted = { removeOrderPages(stack) },
                     )
                 }
@@ -276,6 +300,7 @@ private fun ZhileApp() {
                     onOpenProject = { push(Dest.ProjectDetail(it)) },
                     onAddProject = { push(Dest.ProjectEdit(null, accountId = top.id)) },
                     onOpenOrder = { push(Dest.OrderDetail(it)) },
+onAddOrder = { pid -> push(Dest.OrderEdit(null, pid)) },
                 )
 
                 is Dest.AccountEdit -> {

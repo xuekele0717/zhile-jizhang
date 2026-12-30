@@ -1061,10 +1061,20 @@ object LedgerStore {
         }
     }
 
-    fun updateOrder(o: Order) {
+    fun updateOrder(o: Order, previousId: String = o.id) {
         val t = nowStamp()
-        orders = orders.map { if (it.id == o.id) o.copy(updatedAt = t) else it }
-        val merged = orders.firstOrNull { it.id == o.id }
+        val target = o.copy(updatedAt = t)
+        if (previousId != target.id) {
+            // 改订单编号时同步迁移所有关联记录（含已软删的，保持引用一致）
+            orders = orders.map { if (it.id == previousId) target else it }
+            costs = costs.map { if (it.orderId == previousId) it.copy(orderId = target.id) else it }
+            payments = payments.map { if (it.orderId == previousId) it.copy(orderId = target.id) else it }
+            commissions = commissions.map { if (it.orderId == previousId) it.copy(orderId = target.id) else it }
+            refunds = refunds.map { if (it.orderId == previousId) it.copy(orderId = target.id) else it }
+        } else {
+            orders = orders.map { if (it.id == o.id) target else it }
+        }
+        val merged = orders.firstOrNull { it.id == target.id }
         if (merged != null && syncAutoFundRecord(merged)) return
         persist()
     }
