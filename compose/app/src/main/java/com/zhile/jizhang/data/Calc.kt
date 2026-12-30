@@ -76,6 +76,10 @@ fun calcOrder(
     val paidCost = cs.filter { it.paid }.sumOf { it.amountCents }
     val unpaidCost = cs.filter { !it.paid }.sumOf { it.amountCents }
     val expectedCost = if (cs.isEmpty()) order.expectedCostCents else paidCost + unpaidCost
+    // 业务规则：一旦开始制作（非已下单/已取消），订单成本即视为已付出
+    val costStarted = order.bizStatus != Biz.ORDERED && order.bizStatus != Biz.CANCELLED
+    val effPaidCost = if (costStarted) expectedCost else paidCost
+    val effUnpaidCost = if (costStarted) 0L else unpaidCost
 
     val due = when (order.commissionMode) {
         CommissionMode.MANUAL -> max(0L, order.manualCommissionCents)
@@ -115,11 +119,11 @@ fun calcOrder(
     val revenue = order.contractCents - refundTotal
     val estProfit = revenue - expectedCost - due - fee
     val countedSettled = active && order.deletedAt.isBlank() && settled
-    val settledProfit = if (countedSettled) order.contractCents - paidCost - due - fee else 0L
+    val settledProfit = if (countedSettled) order.contractCents - expectedCost - due - fee else 0L
 
     return OrderCalc(
         active = active,
-        cost = CostCalc(expectedCost, paidCost, unpaidCost),
+        cost = CostCalc(expectedCost, effPaidCost, effUnpaidCost),
         commission = CommissionCalc(due, paidComm, unpaidComm, commStatus),
         fund = FundCalc(gross, net, pending, fee, refundTotal, customerDue, settled, fundStatus),
         estimatedProfitCents = estProfit,
@@ -196,7 +200,7 @@ fun calcProject(
         contractTotal += o.contractCents
         cost += c.cost.paidCents
         expectedCost += c.cost.expectedCents
-        owed += c.commission.unpaidCents
+        if (o.bizStatus == Biz.COMPLETED) owed += c.commission.unpaidCents
         received += c.fund.netReceivedCents
         pending += c.fund.platformPendingCents
         fee += c.fund.platformFeeCents
@@ -288,11 +292,12 @@ data class AccountCalc(
     val monthOrderIncomeCents: Long = 0L,
     /** 本月结清订单利润 */
     val monthOrderProfitCents: Long = 0L,
+    val monthTotalProfitCents: Long = 0L,
     /** 未结清有效订单的预计利润合计（全部期间） */
     val estimatedProfitCents: Long = 0L,
     /** 已结清订单利润合计（全部期间） */
     val settledProfitCents: Long = 0L,
-    /** 订单利润合计 = 预计利润 + 已结清利润 */
+    /** 订单利润合计 = 只累计已回款结清的订单利润（不含在途预计） */
     val orderProfitTotalCents: Long = 0L,
     val contractTotalCents: Long = 0L,
     val receivedCents: Long = 0L,
@@ -315,7 +320,7 @@ data class AccountCalc(
     val opCostUnpaidCount: Int = 0,
     /** 本月经营利润 = 本月结清订单利润 - 本月运营成本 */
     val monthBusinessProfitCents: Long = 0L,
-    /** 账号经营利润（累计）= 订单利润合计 - 累计运营成本 */
+    /** 账号经营利润（累计）= 已结清订单利润合计 - 累计运营成本 */
     val businessProfitCents: Long = 0L,
 )
 
@@ -356,7 +361,7 @@ fun calcAccount(
         receivable += c.fund.customerDueCents
         pending += c.fund.platformPendingCents
         advanced += c.cost.paidCents
-        owed += c.commission.unpaidCents
+        if (o.bizStatus == Biz.COMPLETED) owed += c.commission.unpaidCents
         if (o.bizStatus != Biz.COMPLETED) activeCount++
         if (c.countedSettled) {
             settledCount++
@@ -378,7 +383,7 @@ fun calcAccount(
     val monthSum = summarizeOpCosts(monthOps)
     val totalSum = summarizeOpCosts(myOpCosts)
 
-    val orderProfit = estimated + settled
+    val orderProfit = settled
     return AccountCalc(
         accountId = account.id,
         projectCount = myProjects.size,
@@ -409,7 +414,7 @@ fun calcAccount(
         opCostUnpaidCents = totalSum.unpaidCents,
         opCostUnpaidCount = totalSum.unpaidCount,
         monthBusinessProfitCents = monthProfit - monthSum.totalCents,
-        businessProfitCents = orderProfit - totalSum.totalCents,
+        businessProfitCents = settled - totalSum.totalCents,
     )
 }
 
@@ -436,9 +441,15 @@ data class GlobalCalc(
     val operatingCostPaidCents: Long = 0L,
     val operatingCostUnpaidCents: Long = 0L,
     val monthOperatingCostCents: Long = 0L,
+    val monthPaidCostCents: Long = 0L,
+    val monthPaidCommissionCents: Long = 0L,
+    val monthIncomeCents: Long = 0L,
+    val monthExpenseCents: Long = 0L,
     // 经营利润
     val monthOrderIncomeCents: Long = 0L,
     val monthOrderProfitCents: Long = 0L,
+    val monthTotalProfitCents: Long = 0L,
+    val monthReceivableCents: Long = 0L,
     val monthBusinessProfitCents: Long = 0L,
     val businessProfitCents: Long = 0L,
     // 数量
@@ -489,6 +500,8 @@ fun calcGlobal(
     var activeCount = 0
     var monthIncome = 0L
     var monthProfit = 0L
+    var monthTotalProfit = 0L
+    var monthReceivable = 0L
     var todoOrdered = 0
     var todoDeliver = 0
     var todoReceivable = 0
@@ -501,13 +514,17 @@ fun calcGlobal(
         contractTotal += o.contractCents
         expected += c.cost.expectedCents
         advanced += c.cost.paidCents
-        owed += c.commission.unpaidCents
+        if (o.bizStatus == Biz.COMPLETED) owed += c.commission.unpaidCents
         commPaid += c.commission.paidCents
         received += c.fund.netReceivedCents
         pending += c.fund.platformPendingCents
         fee += c.fund.platformFeeCents
         refunded += c.fund.refundCents
         receivable += c.fund.customerDueCents
+        if (monthOf(o.createdAt) == month) {
+            monthTotalProfit += c.estimatedProfitCents
+            monthReceivable += c.fund.customerDueCents
+        }
         if (c.countedSettled) {
             settled += c.settledProfitCents
             if (monthOf(settleDateOf(payments, o)) == month) {
@@ -519,16 +536,22 @@ fun calcGlobal(
         }
         if (o.bizStatus != Biz.COMPLETED) activeCount++
         if (o.bizStatus == Biz.ORDERED || o.bizStatus == Biz.MAKING) todoOrdered++
-        if (o.bizStatus == Biz.TO_DELIVER) todoDeliver++
+        if (o.bizStatus == Biz.MAKING || o.bizStatus == Biz.TO_DELIVER) todoDeliver++
         if (c.fund.customerDueCents > 0L) todoReceivable++
-        if (c.commission.unpaidCents > 0L) todoCommission++
+        if (o.bizStatus == Biz.COMPLETED && c.commission.unpaidCents > 0L) todoCommission++
     }
 
     val validOpCosts = opCosts.filter { it.deletedAt.isBlank() && (accounts.isEmpty() || it.accountId in accountIds) }
     val monthOps = validOpCosts.filter { monthOf(it.date) == month }
     val monthSum = summarizeOpCosts(monthOps)
     val totalSum = summarizeOpCosts(validOpCosts)
-    val orderProfit = estimated + settled
+    val orderProfit = settled
+    val validOrderIds = orders.filter { it.deletedAt.isBlank() && it.projectId in projectIds }.map { it.id }.toSet()
+    val monthPaidCost = costs.filter { it.deletedAt.isBlank() && it.paid && it.orderId in validOrderIds && monthOf(it.payDate.ifBlank { it.createdAt }) == month }.sumOf { it.amountCents }
+    val monthCommPaid = commissions.filter { it.deletedAt.isBlank() && it.orderId in validOrderIds && monthOf(it.payDate.ifBlank { it.createdAt }) == month }.sumOf { it.amountCents }
+    val monthIncomeCash = payments.filter { it.deletedAt.isBlank() && it.received && it.orderId in validOrderIds && monthOf(it.receivedDate.ifBlank { it.date }) == month }.sumOf { (it.amountCents - effectiveFee(it)).coerceAtLeast(0L) } -
+        refunds.filter { it.deletedAt.isBlank() && it.orderId in validOrderIds && monthOf(it.date) == month }.sumOf { it.amountCents.coerceAtLeast(0L) }
+    val monthExpenseCash = monthPaidCost + monthCommPaid + monthSum.totalCents
 
     return GlobalCalc(
         estimatedProfitCents = estimated,
@@ -548,10 +571,16 @@ fun calcGlobal(
         operatingCostPaidCents = totalSum.paidCents,
         operatingCostUnpaidCents = totalSum.unpaidCents,
         monthOperatingCostCents = monthSum.totalCents,
-        monthOrderIncomeCents = monthIncome,
+        monthPaidCostCents = monthPaidCost,
+        monthPaidCommissionCents = monthCommPaid,
+        monthOrderIncomeCents = monthIncomeCash,
+        monthIncomeCents = monthIncomeCash,
+        monthExpenseCents = monthExpenseCash,
         monthOrderProfitCents = monthProfit,
+        monthTotalProfitCents = monthTotalProfit,
+        monthReceivableCents = monthReceivable,
         monthBusinessProfitCents = monthProfit - monthSum.totalCents,
-        businessProfitCents = orderProfit - totalSum.totalCents,
+        businessProfitCents = settled - totalSum.totalCents,
         accountCount = activeAccounts.size,
         projectCount = eligibleProjects.size,
         orderCount = orderCount,

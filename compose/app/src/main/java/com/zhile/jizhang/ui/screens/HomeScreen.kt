@@ -32,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.zhile.jizhang.data.AccountStatus
 import com.zhile.jizhang.data.Biz
 import com.zhile.jizhang.data.CommissionPayment
 import com.zhile.jizhang.data.LedgerStore
@@ -47,6 +49,7 @@ import com.zhile.jizhang.data.OrderCalc
 import com.zhile.jizhang.data.calcAccount
 import com.zhile.jizhang.data.calcGlobal
 import com.zhile.jizhang.data.calcOrder
+import com.zhile.jizhang.data.currentMonth
 import com.zhile.jizhang.data.fmtMoney
 import com.zhile.jizhang.data.nowStamp
 import com.zhile.jizhang.data.today
@@ -93,6 +96,30 @@ fun HomeScreen(
     val opCosts = LedgerStore.opCosts
 
     val calc = calcGlobal(projects, orders, costs, payments, commissions, accounts, opCosts, refunds)
+    val curMonth = currentMonth()
+    var selMonth by rememberSaveable { mutableStateOf(curMonth) }
+    var viewAll by rememberSaveable { mutableStateOf(false) }
+    var monthMenuOpen by remember { mutableStateOf(false) }
+    val selCalc = if (viewAll || selMonth == curMonth) calc else calcGlobal(projects, orders, costs, payments, commissions, accounts, opCosts, refunds, selMonth)
+    val heroTitle = when {
+        viewAll -> "总净利"
+        selMonth == curMonth -> "本月净利"
+        else -> "${selMonth.substring(5).toInt()}月净利"
+    }
+    val heroPaidProfit = if (viewAll) calc.settledProfitCents else selCalc.monthOrderProfitCents
+    val heroOpCost = if (viewAll) calc.operatingCostCents else selCalc.monthOperatingCostCents
+    val heroProfit = heroPaidProfit - heroOpCost
+    val heroPaidProfitLabel = when {
+        viewAll -> "累计利润"
+        selMonth == curMonth -> "本月利润"
+        else -> "${selMonth.substring(5).toInt()}月利润"
+    }
+    val heroSubtitle = "$heroPaidProfitLabel ${fmtMoney(heroPaidProfit)} − 运营 ${fmtMoney(heroOpCost)}"
+    val heroEstProfit = if (viewAll) {
+        orders.sumOf { calcOrder(it, costs, payments, commissions, refunds).estimatedProfitCents } - calc.operatingCostCents
+    } else {
+        selCalc.monthTotalProfitCents - selCalc.monthOperatingCostCents
+    }
     val lastMonth = calcGlobal(projects, orders, costs, payments, commissions, accounts, opCosts, refunds, previousMonth())
     val monthDelta = calc.monthBusinessProfitCents - lastMonth.monthBusinessProfitCents
     val hasLastMonth = lastMonth.monthOrderIncomeCents > 0L || lastMonth.monthOperatingCostCents > 0L || lastMonth.monthOrderProfitCents != 0L
@@ -103,18 +130,20 @@ fun HomeScreen(
         calcGlobal(projects, orders, costs, payments, commissions, accounts, opCosts, refunds, m).monthBusinessProfitCents
     }
 
-    val accountCalcs = accounts.map { a ->
+    val accountCalcs = accounts.filter { it.status != AccountStatus.DISABLED }.map { a ->
         a to calcAccount(a, projects, orders, costs, payments, commissions, refunds, opCosts)
     }
-    val sortedAccounts = accountCalcs
-        .sortedByDescending { it.second.businessProfitCents }
-        .take(3)
+    val sortedAccounts = if (LedgerStore.accountOrderIds.isNotEmpty()) {
+        accountCalcs.take(3)
+    } else {
+        accountCalcs.sortedByDescending { it.second.businessProfitCents }.take(3)
+    }
     val recent = orders
         .sortedByDescending { it.updatedAt.ifBlank { it.createdAt } }
         .take(4)
 
     val hasData = projects.isNotEmpty() || orders.isNotEmpty()
-    val totalExpense = calc.expectedCostCents + calc.commissionPaidCents + calc.operatingCostCents
+    val totalExpense = calc.monthOperatingCostCents
     val incomeTotal = calc.settledProfitCents.coerceAtLeast(0L)
     val barRatio: Float? = when {
         calc.contractTotalCents > 0L -> (calc.receivedCents.toFloat() / calc.contractTotalCents.toFloat()).coerceIn(0f, 1f)
@@ -128,15 +157,40 @@ fun HomeScreen(
             .verticalScroll(rememberScrollState())
             .padding(bottom = 28.dp),
     ) {
-        HomeHeader(onAvatarClick = { onGoTab(4) }, onAddClick = onAddProject)
+        HomeHeader(onAvatarClick = { onGoTab(3) }, onAddClick = onAddProject)
 
+        ProfitMonthBar(
+            selMonth = if (viewAll) curMonth else selMonth,
+            viewAll = viewAll,
+            monthMenuOpen = monthMenuOpen,
+            onMonthMenuToggle = { monthMenuOpen = it },
+            onPrevMonth = {
+                val base = if (viewAll) curMonth else selMonth
+                selMonth = shiftMonth(base, -1)
+                viewAll = false
+            },
+            onNextMonth = {
+                val base = if (viewAll) curMonth else selMonth
+                val next = shiftMonth(base, 1)
+                if (next <= curMonth) {
+                    selMonth = next
+                    viewAll = false
+                }
+            },
+            onSelectMonth = { m ->
+                selMonth = m
+                viewAll = false
+                monthMenuOpen = false
+            },
+            onToggleAll = { viewAll = !viewAll },
+        )
         HomeProfitHero(
-            profitCents = calc.monthBusinessProfitCents,
-            monthDelta = monthDelta,
-            hasLastMonth = hasLastMonth,
+            title = heroTitle,
+            profitCents = heroProfit,
+            subtitle = heroSubtitle,
             hasData = hasData,
             trendValues = trendValues,
-            trendLabels = monthKeys.map { "${it.substring(5).toInt()}月" },
+            trendLabels = monthKeys.map { it.substring(5).toInt().toString() + "月" }.let { it.toMutableList().apply { this[lastIndex] = "本月" } },
         )
 
         if (LedgerStore.hasOrphanData()) {
@@ -147,14 +201,14 @@ fun HomeScreen(
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "项目和订单还在，但有效账号不见了。到「我的」里点「修复账号数据」即可找回。",
+                        "店铺和订单还在，但有效店铺不见了。到「我的」里点「修复账号数据」即可找回。",
                         color = TextSecondary,
                         fontSize = 12.5.sp,
                         lineHeight = 18.sp,
                         modifier = Modifier.weight(1f),
                     )
                     Spacer(Modifier.width(8.dp))
-                    TodoChip(text = "去修复", tone = TodoTone.Lavender, onClick = { onGoTab(4) })
+                    TodoChip(text = "去修复", tone = TodoTone.Lavender, onClick = { onGoTab(3) })
                 }
             }
         }
@@ -163,25 +217,29 @@ fun HomeScreen(
 
         // 方案 A：两格收支结果 + 回款占比细条 + 待办胶囊
         FinanceSplitCard(
-            incomeLabel = "本月收入",
-            incomeText = fmtMoney(calc.monthOrderIncomeCents),
-            expenseLabel = "总支出",
-            expenseText = fmtMoney(totalExpense),
+            incomeLabel = if (viewAll) "预计利润" else "本月预计利润",
+            incomeText = fmtMoney(heroEstProfit),
+            expenseLabel = if (viewAll) "运营支出" else "本月运营支出",
+            expenseText = fmtMoney(heroOpCost),
             barRatio = barRatio,
-            barLeftText = if (calc.contractTotalCents > 0L) "已回款 ${fmtMoney(calc.receivedCents)}" else "已结清利润 ${fmtMoney(incomeTotal)}",
+            barLeftText = "累计已回款 ${fmtMoney(calc.receivedCents)}",
             barRightText = barRatio?.let { "回款占比 ${(it * 100).roundToInt()}%" } ?: "暂无回款数据",
             onIncomeClick = { onOpenOrdersFilter(0) },
             onExpenseClick = { onOpenOrdersFilter(0) },
+            footerStats = listOf(
+                (if (viewAll) "累计待收货款" else "本月待收货款") to fmtMoney(if (viewAll) calc.receivableCents else selCalc.monthReceivableCents),
+                (if (viewAll) "累计利润" else "本月利润") to fmtMoney(heroPaidProfit),
+            ),
             chips = {
                 TodoChip(
-                    text = if (calc.commissionOwedCents > 0L) "待付佣金 ${fmtMoney(calc.commissionOwedCents)}" else "佣金已结清",
+                    text = if (calc.commissionOwedCents > 0L) "待付佣金 ${fmtMoney(calc.commissionOwedCents)}" else "佣金已付清",
                     tone = if (calc.commissionOwedCents > 0L) TodoTone.Amber else TodoTone.Lavender,
-                    onClick = { onOpenOrdersFilter(5) },
+                    onClick = { onOpenOrdersFilter(2) },
                 )
                 TodoChip(
-                    text = "待交付 ${calc.todoDeliver} 笔",
+                    text = "制作中 ${calc.todoDeliver} 笔",
                     tone = if (calc.todoDeliver > 0) TodoTone.Blue else TodoTone.Lavender,
-                    onClick = { onOpenOrdersFilter(2) },
+                    onClick = { onOpenOrdersFilter(1) },
                 )
             },
         )
@@ -193,7 +251,7 @@ fun HomeScreen(
             icon = Icons.Outlined.Folder,
             title = "我的店铺",
             action = "查看全部",
-            onAction = { onGoTab(3) },
+            onAction = { onGoTab(2) },
         )
         CardA(
             modifier = Modifier.padding(horizontal = 16.dp),
@@ -203,7 +261,7 @@ fun HomeScreen(
                 EmptyRow(
                     text = "还没有绑定闲鱼店铺账号",
                     actionText = "新建账号",
-                    onClick = { onGoTab(3) },
+                    onClick = { onGoTab(2) },
                 )
             } else {
                 sortedAccounts.forEachIndexed { index, (account, ac) ->
@@ -213,10 +271,13 @@ fun HomeScreen(
                     EntityRowA(
                         shortLabel = account.name.ifBlank { "店铺" },
                         title = account.name.ifBlank { "未命名店铺" },
+                        avatarText = account.avatarText,
+                        avatarBgHex = account.avatarColor,
+                        avatarImageB64 = account.avatarImage,
                         tag = null,
                         valueText = fmtMoney(ac.businessProfitCents),
                         valueColor = profitInk(ac.businessProfitCents),
-                        metaLeft = "${ac.orderCount} 笔订单 · 已结清 ${fmtMoney(ac.settledProfitCents)}",
+                        metaLeft = "${ac.orderCount} 笔订单 · 已回款 ${fmtMoney(ac.settledProfitCents)}",
                         metaRight = ratio?.let { "回款 ${(it * 100).roundToInt()}%" } ?: "订单 ${ac.orderCount} 笔",
                         onClick = { onOpenAccount(account.id) },
                         showDivider = index < sortedAccounts.lastIndex,
@@ -235,9 +296,9 @@ fun HomeScreen(
         if (recent.isEmpty()) {
             CardA(modifier = Modifier.padding(horizontal = 16.dp)) {
                 EmptyRow(
-                    text = if (projects.isEmpty()) "先创建项目和运营账号" else "新建第一笔订单",
-                    actionText = if (projects.isEmpty()) "去项目页" else "新建订单",
-                    onClick = { onGoTab(if (projects.isEmpty()) 1 else 2) },
+                    text = if (accounts.isEmpty()) "先创建一个店铺" else "新建第一笔订单",
+                    actionText = if (accounts.isEmpty()) "去店铺页" else "新建订单",
+                    onClick = { onGoTab(if (accounts.isEmpty()) 2 else 1) },
                 )
             }
         } else {
@@ -275,7 +336,7 @@ private fun HomeHeader(onAvatarClick: () -> Unit, onAddClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text("项目管理", color = TextPrimary, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
+            Text("知乐记账", color = TextPrimary, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
             Text(
                 "经营有数 · 收支清晰",
                 color = TextSecondary,
@@ -286,23 +347,12 @@ private fun HomeHeader(onAvatarClick: () -> Unit, onAddClick: () -> Unit) {
         Box(
             Modifier
                 .size(38.dp)
-                .clip(CircleShape)
-                .background(PrimarySoft)
-                .clickable(onClick = onAvatarClick),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Outlined.Person, contentDescription = "我的", tint = Primary, modifier = Modifier.size(20.dp))
-        }
-        Spacer(Modifier.width(10.dp))
-        Box(
-            Modifier
-                .size(38.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(Primary)
                 .clickable(onClick = onAddClick),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Outlined.Add, contentDescription = "新建项目", tint = Color.White, modifier = Modifier.size(22.dp))
+            Icon(Icons.Outlined.Add, contentDescription = "新建订单", tint = Color.White, modifier = Modifier.size(22.dp))
         }
     }
 }
@@ -310,9 +360,9 @@ private fun HomeHeader(onAvatarClick: () -> Unit, onAddClick: () -> Unit) {
 /** Mercury 深藏青金融主卡 + 真实近 6 个月经营净利曲线 */
 @Composable
 private fun HomeProfitHero(
+    title: String,
     profitCents: Long,
-    monthDelta: Long,
-    hasLastMonth: Boolean,
+    subtitle: String,
     hasData: Boolean,
     trendValues: List<Long>,
     trendLabels: List<String>,
@@ -321,7 +371,7 @@ private fun HomeProfitHero(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    "本月经营净利",
+                    title,
                     color = Color.White.copy(alpha = 0.85f),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
@@ -336,22 +386,10 @@ private fun HomeProfitHero(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 6.dp),
                 )
-                val deltaText = when {
-                    !hasData || !hasLastMonth -> "较上月 ——"
-                    monthDelta > 0 -> "较上月 +${fmtMoney(monthDelta)}"
-                    monthDelta < 0 -> "较上月 -${fmtMoney(-monthDelta)}"
-                    else -> "较上月 持平"
-                }
-                val deltaColor = when {
-                    !hasData || !hasLastMonth || monthDelta == 0L -> Color.White.copy(alpha = 0.72f)
-                    monthDelta > 0 -> Color(0xFF6EE7B7)
-                    else -> Color(0xFFFDA4AF)
-                }
                 Text(
-                    deltaText,
-                    color = deltaColor,
+                    subtitle,
+                    color = Color.White.copy(alpha = 0.78f),
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 8.dp),
@@ -374,7 +412,7 @@ private fun HomeProfitHero(
 }
 
 @Composable
-private fun HomeOrderCardA(
+fun HomeOrderCardA(
     order: com.zhile.jizhang.data.Order,
     calc: OrderCalc,
     modifier: Modifier = Modifier,
@@ -383,24 +421,21 @@ private fun HomeOrderCardA(
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val unpaid = calc.commission.unpaidCents > 0L
-    val needPayCommission = calc.active && unpaid && order.bizStatus == Biz.DELIVERED
-    val canPayCommission = calc.active && unpaid && calc.commission.paidCents > 0L
+    val needPayCommission = calc.active && order.bizStatus == Biz.COMPLETED && unpaid
+    val canPayCommission = calc.active && order.bizStatus == Biz.COMPLETED && unpaid && calc.commission.paidCents > 0L
 
     val statusText: String
     val statusFg: Color
     val statusBg: Color
     when {
-        order.bizStatus == Biz.DELIVERED && unpaid -> {
+        order.bizStatus == Biz.COMPLETED && unpaid -> {
             statusText = "待付佣金"; statusFg = Primary; statusBg = PrimarySoft
         }
-        order.bizStatus == Biz.COMPLETED || calc.countedSettled -> {
-            statusText = "已收货"; statusFg = Green; statusBg = GreenSoft
+        order.bizStatus == Biz.COMPLETED -> {
+            statusText = "已完成"; statusFg = Green; statusBg = GreenSoft
         }
-        order.bizStatus == Biz.TO_DELIVER -> {
-            statusText = "待交付"; statusFg = Amber; statusBg = AmberSoft
-        }
-        order.bizStatus == Biz.DELIVERED -> {
-            statusText = "已交付"; statusFg = Primary; statusBg = PrimarySoft
+        order.bizStatus == Biz.MAKING -> {
+            statusText = "制作中"; statusFg = Primary; statusBg = PrimarySoft
         }
         order.bizStatus == Biz.CANCELLED -> {
             statusText = "已取消"; statusFg = TextSecondary; statusBg = SoftBg
@@ -410,7 +445,7 @@ private fun HomeOrderCardA(
         }
     }
     val profit = if (!calc.active) 0L else if (calc.countedSettled) calc.settledProfitCents else calc.estimatedProfitCents
-    val profitLabel = if (!calc.active) "不计入利润" else if (calc.countedSettled) "已结清利润" else "预计利润"
+    val profitLabel = if (!calc.active) "不计入利润" else if (calc.countedSettled) "本月利润" else "预计利润"
     val cost = calc.cost.expectedCents
     val commissionDue = calc.commission.dueCents
     val dateShort = order.createdAt.take(10)
@@ -422,7 +457,7 @@ private fun HomeOrderCardA(
         statusFg = statusFg,
         statusBg = statusBg,
         subLine = listOf(codeText.ifBlank { dateShort }, dateShort).filter { it.isNotBlank() }.distinct().joinToString(" · "),
-        costLine = "合同 ${fmtMoney(order.contractCents)} · 成本 ${fmtMoney(cost)} · 佣 ${fmtMoney(commissionDue)}",
+        costLine = "报价 ${fmtMoney(order.contractCents)} · 成本 ${fmtMoney(cost)} · 佣 ${fmtMoney(commissionDue)}",
         profitLabel = profitLabel,
         profitText = fmtMoney(profit),
         profitColor = if (!calc.active) TextSecondary else profitInk(profit),
@@ -479,4 +514,77 @@ private fun monthOffset(offset: Int): String {
     val cal = Calendar.getInstance()
     cal.add(Calendar.MONTH, offset)
     return String.format("%04d-%02d", cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1)
+}
+
+@Composable
+private fun ProfitMonthBar(
+    selMonth: String,
+    viewAll: Boolean,
+    monthMenuOpen: Boolean,
+    onMonthMenuToggle: (Boolean) -> Unit,
+    onPrevMonth: () -> Unit,
+    onNextMonth: () -> Unit,
+    onSelectMonth: (String) -> Unit,
+    onToggleAll: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier.clip(RoundedCornerShape(20.dp)).background(SoftBg).padding(horizontal = 4.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(28.dp).clip(CircleShape).clickable(onClick = onPrevMonth),
+                contentAlignment = Alignment.Center,
+            ) { Text("‹", color = Primary, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+            Box {
+                Text(
+                    text = if (viewAll) "全部月份" else shiftMonthLabel(selMonth),
+                    color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable { onMonthMenuToggle(!monthMenuOpen) }.padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+                DropdownMenu(expanded = monthMenuOpen, onDismissRequest = { onMonthMenuToggle(false) }) {
+                    recentMonths(24).reversed().forEach { m ->
+                        DropdownMenuItem(
+                            text = { Text(shiftMonthLabel(m), fontSize = 13.sp) },
+                            onClick = { onSelectMonth(m) },
+                        )
+                    }
+                }
+            }
+            Box(
+                Modifier.size(28.dp).clip(CircleShape).clickable(onClick = onNextMonth),
+                contentAlignment = Alignment.Center,
+            ) { Text("›", color = Primary, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+        }
+        Spacer(Modifier.width(10.dp))
+        Box(
+            Modifier.clip(RoundedCornerShape(20.dp)).background(if (viewAll) Primary else PrimarySoft)
+                .clickable(onClick = onToggleAll).padding(horizontal = 14.dp, vertical = 6.dp),
+        ) {
+            Text(
+                if (viewAll) "全部月份 ✓" else "看全部",
+                color = if (viewAll) Color.White else Primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+
+private fun shiftMonth(ym: String, delta: Int): String {
+    val parts = ym.split("-")
+    val y = parts.getOrNull(0)?.toIntOrNull() ?: 2026
+    val m = parts.getOrNull(1)?.toIntOrNull() ?: 1
+    val cal = Calendar.getInstance()
+    cal.clear()
+    cal.set(y, m - 1, 1)
+    cal.add(Calendar.MONTH, delta)
+    return String.format("%04d-%02d", cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1)
+}
+
+private fun shiftMonthLabel(ym: String): String {
+    val parts = ym.split("-")
+    return if (parts.size == 2) "${parts[0]}年${parts[1].toInt()}月" else ym
 }
