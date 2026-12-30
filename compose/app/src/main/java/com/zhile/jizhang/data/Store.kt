@@ -63,6 +63,9 @@ data class ImportPlan(
 object LedgerStore {
     private const val PREFS = "zhile_projects"
     private const val KEY_V3 = "ledger_v3"
+    private const val KEY_ACCOUNT_ORDER = "account_order_v1"
+    private const val KEY_FLATTEN_SHOPS = "shop_flatten_v1_done"
+    private const val KEY_FIX_ORPHAN_OPCOST = "orphan_opcost_fix_v1_done"
     private const val KEY_V2 = "ledger_v2"
     private const val LEGACY_KEY = "ledger_v1"
     private const val DEFAULT_ACCOUNT_ID = "acct-default"
@@ -70,6 +73,7 @@ object LedgerStore {
     private var prefs: SharedPreferences? = null
 
     var accounts by mutableStateOf<List<Account>>(emptyList()); private set
+    var accountOrderIds by mutableStateOf<List<String>>(emptyList()); private set
     var projects by mutableStateOf<List<Project>>(emptyList()); private set
     var orders by mutableStateOf<List<Order>>(emptyList()); private set
     var costs by mutableStateOf<List<CostRecord>>(emptyList()); private set
@@ -84,10 +88,20 @@ object LedgerStore {
         if (prefs != null) return
         val sp = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         prefs = sp
+        sp.getString(KEY_ACCOUNT_ORDER, null)?.let { raw ->
+            try {
+                val arr = JSONArray(raw)
+                accountOrderIds = (0 until arr.length()).mapNotNull { arr.optString(it, "").ifBlank { null } }
+            } catch (_: Exception) {
+            }
+        }
         val v3 = sp.getString(KEY_V3, null)
         if (v3 != null) {
             try {
                 applyData(readV3(JSONObject(v3)))
+                flattenDefaultShopsIfNeeded()
+                migrateLegacyBizStatuses()
+                if (orders.any { syncAutoFundRecord(it) }) persist()
                 return
             } catch (_: Exception) {
                 // 读取失败时尝试旧版迁移
@@ -98,6 +112,9 @@ object LedgerStore {
             try {
                 applyData(toV3(readV2(JSONObject(v2))))
                 persist()
+                flattenDefaultShopsIfNeeded()
+                migrateLegacyBizStatuses()
+                if (orders.any { syncAutoFundRecord(it) }) persist()
                 return
             } catch (_: Exception) {
                 // 继续尝试更早的 v1
@@ -108,11 +125,117 @@ object LedgerStore {
             try {
                 applyData(toV3(convertLegacy(JSONObject(legacy))))
                 persist()
+                flattenDefaultShopsIfNeeded()
+                migrateLegacyBizStatuses()
+                if (orders.any { syncAutoFundRecord(it) }) persist()
                 return
             } catch (_: Exception) {
                 // 旧数据读取失败则从空账本开始（旧 key 原样保留）
             }
         }
+    }
+
+    /** 去掉「待交付 / 已交付」两个业务状态：把旧订单归位到「制作中 / 已完成」 */
+    private fun migrateLegacyBizStatuses() {
+        if (orders.none { it.bizStatus == Biz.TO_DELIVER || it.bizStatus == Biz.DELIVERED }) return
+        val t = nowStamp()
+        orders = orders.map {
+            when (it.bizStatus) {
+                Biz.TO_DELIVER -> it.copy(bizStatus = Biz.MAKING, updatedAt = t)
+                Biz.DELIVERED -> it.copy(bizStatus = Biz.COMPLETED, deliveredAt = it.deliveredAt.ifBlank { today() }, updatedAt = t)
+                else -> it
+            }
+        }
+        persist()
+    }
+
+    /**
+     * 一次性迁移：旧版自动生成的「默认账号」名下的多个项目，实际是用户的几个闲鱼店铺。
+     * 把每个项目提升为独立的店铺账号（Account），原项目保留为该店铺下的内部承接项目（订单归属与统计自动跟随 accountId 切换），
+     * 原「默认账号」软删除不再展示。仅当除默认账号外没有其他有效账号挂有项目、且默认账号下有 >=2 个未删除项目时执行。
+     */
+    private fun flattenDefaultShopsIfNeeded() {
+        val sp = prefs ?: return
+        if (sp.getBoolean(KEY_FLATTEN_SHOPS, false)) return
+        try {
+            val def = activeAccounts().firstOrNull { it.id == DEFAULT_ACCOUNT_ID || it.name == DEFAULT_ACCOUNT_NAME }
+            if (def == null) {
+                sp.edit().putBoolean(KEY_FLATTEN_SHOPS, true).apply()
+                return
+            }
+            val active = activeAccounts()
+            val defProjects = projects.filter { it.accountId == def.id && it.deletedAt.isBlank() }
+            val otherHasProjects = active.any { a ->
+                a.id != def.id && projects.any { p -> p.accountId == a.id && p.deletedAt.isBlank() }
+            }
+            if (defProjects.size >= 2 && !otherHasProjects) {
+                val t = nowStamp()
+                val existingCodes = accounts.map { it.code }.toMutableList()
+                val newAccounts = mutableListOf<Account>()
+                val updatedProjects = projects.toMutableList()
+                defProjects.forEach { p ->
+                    val code = nextNumericCode("ZH", existingCodes, 4)
+                    existingCodes.add(code)
+                    val shopName = p.name.trim().ifBlank { p.code.trim() }.ifBlank { "闲鱼店铺" }
+                    val acc = Account(
+                        id = "acct-shop-" + p.id,
+                        name = shopName,
+                        code = code,
+                        startDate = p.createdAt.trim().take(10).ifBlank { today() },
+                        status = AccountStatus.ACTIVE,
+                        defaultRepostPriceCents = def.defaultRepostPriceCents,
+                        note = p.description,
+                        createdAt = p.createdAt.ifBlank { t },
+                        updatedAt = t,
+                    )
+                    newAccounts.add(acc)
+                    val idx = updatedProjects.indexOfFirst { it.id == p.id }
+                    if (idx >= 0) updatedProjects[idx] = p.copy(accountId = acc.id)
+                }
+                accounts = active.filter { it.id != def.id } + newAccounts + accounts.filter { it.deletedAt.isNotBlank() }
+                projects = updatedProjects
+                sp.edit().putBoolean(KEY_FLATTEN_SHOPS, true).apply()
+                persist()
+            } else {
+                sp.edit().putBoolean(KEY_FLATTEN_SHOPS, true).apply()
+            }
+        } catch (_: Exception) {
+            // 迁移失败不阻塞启动
+        }
+    }
+
+    /** 修复店铺扁平化后原 acct-default 下遗留的孤儿运营成本：集中归到当前第一家店铺名下 */
+    private fun repairOrphanOpCostsOnce() {
+        val sp = prefs ?: return
+        if (sp.getBoolean(KEY_FIX_ORPHAN_OPCOST, false)) return
+        try {
+            val orphans = opCosts.filter { it.deletedAt.isBlank() && it.accountId == DEFAULT_ACCOUNT_ID }
+            if (orphans.isNotEmpty()) {
+                val target = activeAccounts().firstOrNull()
+                if (target != null) {
+                    val ids = orphans.map { it.id }.toSet()
+                    opCosts = opCosts.map { o -> if (o.id in ids) o.copy(accountId = target.id) else o }
+                    persist()
+                }
+            }
+        } catch (_: Exception) {
+        }
+        sp.edit().putBoolean(KEY_FIX_ORPHAN_OPCOST, true).apply()
+    }
+
+    /** 确保店铺账号下有一个可承接订单的内部项目（店铺直接建单用，不向用户暴露项目层） */
+    fun ensureDefaultProjectForAccount(account: Account): Project {
+        projectsOfAccount(account.id).firstOrNull()?.let { return it }
+        val p = Project(
+            name = account.name.ifBlank { "默认服务" },
+            accountId = account.id,
+            category = "",
+            code = nextProjectCode(),
+            createdAt = today(),
+        )
+        projects = projects + p
+        persist()
+        return p
     }
 
     private fun applyData(d: V3Data) {
@@ -641,7 +764,26 @@ object LedgerStore {
 
     // ---------- 查询 ----------
 
-    fun activeAccounts(): List<Account> = accounts.filter { it.deletedAt.isBlank() }
+    fun activeAccounts(): List<Account> {
+        val base = accounts.filter { it.deletedAt.isBlank() }
+        if (accountOrderIds.isEmpty()) return base
+        return base.sortedBy { a -> accountOrderIds.indexOf(a.id).let { if (it < 0) Int.MAX_VALUE else it } }
+    }
+
+    fun enabledAccounts(): List<Account> =
+        activeAccounts().filter { it.status != AccountStatus.DISABLED }
+
+    fun moveAccountOrder(accountId: String, delta: Int) {
+        val current = activeAccounts().map { it.id }.toMutableList()
+        val from = current.indexOf(accountId)
+        if (from < 0 || current.isEmpty()) return
+        val to = (from + delta).coerceIn(0, current.size - 1)
+        if (to == from) return
+        val item = current.removeAt(from)
+        current.add(to, item)
+        accountOrderIds = current.toList()
+        prefs?.edit()?.putString(KEY_ACCOUNT_ORDER, JSONArray(accountOrderIds).toString())?.apply()
+    }
 
     fun accountById(id: String): Account? = accounts.firstOrNull { it.id == id && it.deletedAt.isBlank() }
 
@@ -670,6 +812,15 @@ object LedgerStore {
 
     fun refundsOf(orderId: String): List<RefundRecord> =
         refunds.filter { it.orderId == orderId && it.deletedAt.isBlank() }
+
+    /** 手动把 fromAccountId 名下的全部运营成本/补单迁移到 toAccountId（仅迁移运营成本，不改动订单归属） */
+    fun moveOpCosts(fromAccountId: String, toAccountId: String) {
+        if (fromAccountId == toAccountId) return
+        opCosts = opCosts.map { o ->
+            if (o.accountId == fromAccountId && o.deletedAt.isBlank()) o.copy(accountId = toAccountId) else o
+        }
+        persist()
+    }
 
     fun opCostsOf(accountId: String): List<OperatingCost> =
         opCosts.filter { it.accountId == accountId && it.deletedAt.isBlank() }
@@ -851,9 +1002,70 @@ object LedgerStore {
         persist()
     }
 
+    /** 交付/完成状态与回款记录自动同步：
+     *  - 已交付：差额记为「平台待放款」(platform + received=false)，体现闲鱼担保交易在途资金；
+     *  - 已完成：把平台待放款转为已到账，不足部分自动补一笔平台回款，使订单直接结清；
+     *  - 回退到制作/待交付/取消等状态时：只回滚本功能自动生成的记录，绝不触碰手动录入的收退款。 */
+    private fun syncAutoFundRecord(o: Order): Boolean {
+        if (o.contractCents <= 0L || o.deletedAt.isNotBlank()) return false
+        val active = payments.filter { it.orderId == o.id && it.deletedAt.isBlank() }
+        val autoNote1 = "交付待放款"
+        val autoNote2 = "完成自动回款"
+        val refunded = refunds.any { it.orderId == o.id && it.deletedAt.isBlank() }
+        if (refunded) return false
+
+        when (o.bizStatus) {
+            Biz.COMPLETED -> {
+                val gross = active.filter { it.received }.sumOf { it.amountCents }
+                if (gross >= o.contractCents) return false
+                var changed = false
+                val t = today()
+                val pend = active.filter { !it.received && it.type == PaymentType.PLATFORM }
+                    .sortedByDescending { it.note.startsWith(autoNote1) }
+                var toReceive = o.contractCents - gross
+                for (p in pend) {
+                    if (toReceive <= 0L) break
+                    if (p.amountCents <= toReceive) {
+                        payments = payments.map { if (it.id == p.id) it.copy(received = true, receivedDate = t) else it }
+                        toReceive -= p.amountCents
+                    } else {
+                        payments = payments.map { if (it.id == p.id) it.copy(amountCents = toReceive, received = true, receivedDate = t) else it }
+                        toReceive = 0L
+                    }
+                    changed = true
+                }
+                if (toReceive > 0L) {
+                    addPayment(PaymentRecord(
+                        orderId = o.id, type = PaymentType.PLATFORM, label = "平台放款",
+                        amountCents = toReceive, received = true, date = t, receivedDate = t, note = autoNote2,
+                    ))
+                    changed = true
+                }
+                return changed
+            }
+            else -> {
+                val autos = active.filter { it.note == autoNote1 || it.note == autoNote2 }
+                val nonAutoGross = active.filter { it.received && it.note != autoNote2 }.sumOf { it.amountCents }
+                var removeIds = autos.filter { !it.received }.map { it.id }.toSet()
+                if (nonAutoGross >= o.contractCents) {
+                    removeIds = removeIds + autos.filter { it.received }.map { it.id }
+                }
+                if (removeIds.isNotEmpty()) {
+                    val ts = nowStamp()
+                    payments = payments.map { if (it.id in removeIds) it.copy(deletedAt = ts) else it }
+                    persist()
+                    return true
+                }
+                return false
+            }
+        }
+    }
+
     fun updateOrder(o: Order) {
         val t = nowStamp()
         orders = orders.map { if (it.id == o.id) o.copy(updatedAt = t) else it }
+        val merged = orders.firstOrNull { it.id == o.id }
+        if (merged != null && syncAutoFundRecord(merged)) return
         persist()
     }
 

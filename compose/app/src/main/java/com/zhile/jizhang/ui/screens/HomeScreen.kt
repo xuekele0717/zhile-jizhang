@@ -114,6 +114,11 @@ fun HomeScreen(
         selMonth == curMonth -> "本月利润"
         else -> "${selMonth.substring(5).toInt()}月利润"
     }
+    val heroReceivableLabel = when {
+        viewAll -> "累计待收货款"
+        selMonth == curMonth -> "本月待收货款"
+        else -> "${selMonth.substring(5).toInt()}月待收货款"
+    }
     val heroSubtitle = "$heroPaidProfitLabel ${fmtMoney(heroPaidProfit)} − 运营 ${fmtMoney(heroOpCost)}"
     val heroEstProfit = if (viewAll) {
         orders.sumOf { calcOrder(it, costs, payments, commissions, refunds).estimatedProfitCents } - calc.operatingCostCents
@@ -227,8 +232,8 @@ fun HomeScreen(
             onIncomeClick = { onOpenOrdersFilter(0) },
             onExpenseClick = { onOpenOrdersFilter(0) },
             footerStats = listOf(
-                (if (viewAll) "累计待收货款" else "本月待收货款") to fmtMoney(if (viewAll) calc.receivableCents else selCalc.monthReceivableCents),
-                (if (viewAll) "累计利润" else "本月利润") to fmtMoney(heroPaidProfit),
+                heroReceivableLabel to fmtMoney(if (viewAll) calc.receivableCents else selCalc.monthReceivableCents),
+                heroPaidProfitLabel to fmtMoney(heroPaidProfit),
             ),
             chips = {
                 TodoChip(
